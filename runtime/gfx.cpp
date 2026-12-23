@@ -25,7 +25,7 @@ struct VO{ float4 pos:SV_Position; noperspective centroid float4 c:C; noperspect
 VO vs(VI i){ VO o; float a=alpha; float2 p,zq,st;
   // Between two fields a vertex moves on a straight line in space, not on the screen: with q = 1/distance, x/q, y/q, z/q and the texture position are linear. What lies on a surface stays on it.
   if(i.zq.y>0&&i.zq.w>0){ float n=a/i.zq.y,m=(1-a)/i.zq.w,q=1/(n+m); p=(i.p.xy*n+i.p.zw*m)*q; zq=float2((i.zq.x*n+i.zq.z*m)*q,q); st=(i.st.xy*n+i.st.zw*m)*q; if(a>=1){ p=i.p.xy; zq=i.zq.xy; st=i.st.xy; } } else { p=lerp(i.p.zw,i.p.xy,a); zq=lerp(i.zq.zw,i.zq.xy,a); st=lerp(i.st.zw,i.st.xy,a); } p+=i.a*(4*a*(1-a)); p.y-=yh*orig; p+=hs; o.pos=float4(p.x*inv.x-1,1-p.y*inv.y,zq.x,1); o.c=lerp(i.d,i.c,a); o.st=float3(st,zq.y);
-  o.b=lim; if(orig==0){ o.st.xy*=uk; if(i.b.z>i.b.x){ float4 q=i.b/16.0; q.xy=(q.xy*ts+0.5)*pk; q.zw=(q.zw*ts-0.5)*pk; q.zw=max(q.xy,q.zw); o.b=q; } } return o; }
+  o.b=lim; if(orig==0){ o.st.xy*=uk; if(i.b.z>i.b.x){ float4 q=i.b/16.0; q.xy=(q.xy*ts+0.5)*pk; q.zw=(q.zw*ts-0.5)*pk; q.xy=clamp(q.xy,lim.xy,lim.zw); q.zw=clamp(q.zw,lim.xy,lim.zw); q.zw=max(q.xy,q.zw); o.b=q; } } return o; }
 int wr(int u,int m,int sz,int mn,int mx){ if(m==0) return ((u%sz)+sz)%sz; if(m==1) return clamp(u,0,sz-1); if(m==2) return max(min(u,mx),mn); return ((((u%sz)+sz)%sz)&mn)|mx; }
 int2 wr2(int2 p,int lv){ int2 sz=max(int2(tsz*ts)>>lv,1); int4 r=reg; if(isrt){ r=int4(reg.x*ts.x,(reg.y+1)*ts.x-1,reg.z*ts.y,(reg.w+1)*ts.y-1); } else if(lv) r=reg>>lv; int2 q=int2(wr(p.x,wms,sz.x,r.x,r.y),wr(p.y,wmt,sz.y,r.z,r.w)); return clamp(q,0,max(dim>>lv,1)-1); }
 float4 tx(int2 p,int lv){ return T.Load(int3(wr2(p,lv),lv)); }
