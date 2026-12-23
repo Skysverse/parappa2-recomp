@@ -26,7 +26,7 @@ Start `parappa2.exe`. The first time it asks for your disc image and remembers i
 | L1, R1 / L2, R2 | Q, W / E, R |
 | Directions | Arrow keys |
 | Start / Select | Enter / Backspace |
-| Change controls | F1 |
+| Settings (picture, sound, controls) | F1, or right-click the title bar |
 | Fullscreen | F11 or Alt+Enter (Esc leaves) |
 | Pause the program | Pause |
 
@@ -34,8 +34,20 @@ In the game's menus Cross is OK and Triangle is Cancel or No.
 
 Xbox-compatible gamepads work without setup (A is Cross, B Circle, X Square, Y Triangle). A second gamepad is player 2.
 
-`config.ini` also holds the volume, window size, picture smoothing and `buffer_ms`. A lower `buffer_ms` gives less sound delay,
-but may crackle on slower PCs. Saves are ordinary files in the `saves` folder.
+### Settings
+Press F1. The game pauses, changes show at once behind the window, and everything is remembered.
+
+| Setting | Choices |
+|---|---|
+| Graphics | **Original** (exactly the PlayStation 2 picture), **High** (1280x896), **Ultra** (1920x1120), **Max** (2560x1792). All but Original add sharper textures and smooth edges. |
+| Frame rate | **60** (as the original) or **120**: real in-between pictures at your monitor's refresh rate, whatever that is. The game itself always runs at its original speed, so timing, scores and replays are the same. |
+| Shape | **Stretch** to the window, **Original 4:3** with black bars, or **Widescreen**, which shows more of the scene at the sides. |
+
+Movies keep their own frame rate. On a monitor below 70 Hz the 120 setting has no effect. If the picture stutters, choose a lower
+Graphics level first: Original at 60 fps needs no graphics card at all.
+
+`config.ini` also holds the window size and `buffer_ms`. A lower `buffer_ms` gives less sound delay, but may crackle on slower PCs.
+Saves are ordinary files in the `saves` folder.
 
 If something goes wrong, `parappa2.log` in the folder you started the game from has the details.
 

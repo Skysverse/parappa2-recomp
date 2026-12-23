@@ -21,6 +21,7 @@ if(PR2_PROFILE STREQUAL "GEN")
   target_compile_definitions(parappa2 PRIVATE PR2_PROFILE_GEN)
   target_link_options(parappa2 PRIVATE -fprofile-instr-generate)
 elseif(PR2_PROFILE)
+  set_source_files_properties(${GEN} ${RT} PROPERTIES OBJECT_DEPENDS ${PR2_PROFILE})   # a new profile means compiling everything again
   target_compile_options(parappa2 PRIVATE -fprofile-instr-use=${PR2_PROFILE} -Wno-profile-instr-out-of-date -Wno-profile-instr-unprofiled)
 endif()
 target_compile_options(parappa2 PRIVATE -march=x86-64-v3 -ffp-contract=off -fno-strict-aliasing -Wno-deprecated-declarations -Wno-microsoft-goto)
