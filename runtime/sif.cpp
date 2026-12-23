@@ -50,7 +50,7 @@ static void walk(u32 lsn,u32 size,const std::string& path){ std::vector<u8> d((s
 bool disc_open(const std::string& p){ hiso=CreateFileW(fs::path((const char8_t*)p.c_str()).c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_RANDOM_ACCESS,nullptr); if(hiso==INVALID_HANDLE_VALUE) return false; u8 v[2048]; disc_read(16,1,v); if(memcmp(v+1,"CD001",5)) return false; u32 l,s; memcpy(&l,v+158,4); memcpy(&s,v+166,4); walk(l,s,""); return true; }
 bool disc_find(std::string n,u32& l,u32& s){ auto it=files.find(up(n)); if(it==files.end()) return false; l=it->second.first; s=it->second.second; return true; }
 std::vector<u8> disc_file(const std::string& n){ u32 l,s; if(!disc_find(n,l,s)) return {}; std::vector<u8> d((s+2047)&~2047u); disc_read(l,(u32)d.size()/2048,d.data()); d.resize(s); return d; }
-static s64 cd_time(u32 sectors){ return EE_HZ/1000+(s64)sectors*2048*EE_HZ/20000000; }
+static s64 cd_time(u32 sectors){ return EE_HZ/1000+(s64)sectors*2048*EE_HZ/60000000; }
 
 // ---- controllers: two 128-byte frames, written alternately with a rising frame counter
 static struct { u32 buf; bool open; u32 frame; u8 req; } pads[2];

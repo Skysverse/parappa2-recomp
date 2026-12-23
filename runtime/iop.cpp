@@ -10,7 +10,7 @@
 #include <vector>
 #include <algorithm>
 extern const IOPEntry iop_entries[]; extern const u32 iop_entry_count; extern const IOPModule iop_modules[]; extern const u32 iop_module_count; extern const u32 iop_heap_start;
-constexpr s64 IOPC=8;                                        // EE cycles per IOP cycle
+constexpr s64 IOPC=8*EE_BOOST;                                        // EE cycles per IOP cycle
 static std::map<u32,IOPFunc> tab; static IOP irqc; static IOP* cur; static void* host; static bool g_in=false, running=false;
 void iop_trap(IOP* c,u32 pc){ fatal("IOP trap at %x (ra %x)",pc,c->r[31]); }
 void iop_call(IOP* c,u32 t){ auto it=tab.find(t&0x1fffffff); if(it==tab.end()) fatal("IOP call to unknown address %x (ra %x)",t,c->r[31]); it->second(c,t&0x1fffffff); }

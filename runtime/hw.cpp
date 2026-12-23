@@ -108,7 +108,7 @@ void vu1_xgkick(u32 a){ bool eop=false; a&=0x3ff; u32 total=0; while(!eop){ gif_
 
 // ---- timers
 static struct { u32 mode,comp,hold; s64 base; } tm[4];
-static s64 tdiv(int i){ switch(tm[i].mode&3){ case 0: return 2; case 1: return 32; case 2: return 512; default: return VBL_NUM/VBL_DEN/LINES; } }
+static s64 tdiv(int i){ switch(tm[i].mode&3){ case 0: return 2*EE_BOOST; case 1: return 32*EE_BOOST; case 2: return 512*EE_BOOST; default: return VBL_NUM/VBL_DEN/LINES; } }
 static u32 tcount(int i){ if(!(tm[i].mode&0x80)) return (u32)tm[i].base&0xffff; return (u32)((now()-tm[i].base)/tdiv(i))&0xffff; }
 static void tset(int i,u32 v){ tm[i].base=(tm[i].mode&0x80)?now()-(s64)(v&0xffff)*tdiv(i):(v&0xffff); }
 

@@ -185,7 +185,7 @@ void kernel_boot(u32 entry){
   ev_fn[EV_VBL_START]=on_vbl_start; ev_fn[EV_VBL_END]=on_vbl_end; ev_fn[EV_ALARM]=on_alarm;
   for(EE* q:{&g_idlectx,&g_irq}){ q->vf[0].f[3]=1.0f; q->vr=0x3f800000; }   // VU0 constant register, shared by every context
   _mm_setcsr(0xffc0); g_idle=ConvertThreadToFiberEx(nullptr,FIBER_FLAG_FLOAT_SWITCH);
-  g_cur=&g_idlectx; g_next=0; g_cur->cyc=0; ev_time[EV_VBL_START]=vbl_time(1); ev_time[EV_SPU]=64*6144;
+  g_cur=&g_idlectx; g_next=0; g_cur->cyc=0; ev_time[EV_VBL_START]=vbl_time(1); ev_time[EV_SPU]=64*SPU_CYC;
   Thread* t=th[1]=(Thread*)_aligned_malloc(sizeof(Thread),16); new(t) Thread; t->id=1; t->entry=entry; t->ipri=0; t->stack=0x1f00000; t->size=0x8000; t->gp=0;
   start(t,0); schedule(); }
 // The game's own debug output: arguments follow the EE convention (a1-a3, t0-t3, then the stack).

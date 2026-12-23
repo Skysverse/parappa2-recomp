@@ -3,7 +3,9 @@
 #include <functional>
 #include <string>
 // ---- virtual time, in EE cycles (294.912 MHz). Everything the guest can observe derives from this clock.
-constexpr s64 EE_HZ=294912000;
+constexpr s64 EE_BOOST=3;                              // CPU cycles per real EE cycle. Only shortens loading: game speed follows vsync and the sound clock.
+constexpr s64 EE_HZ=294912000*EE_BOOST;
+constexpr s64 SPU_CYC=6144*EE_BOOST;                   // EE cycles per 48 kHz sample
 constexpr s64 VBL_NUM=EE_HZ*1001, VBL_DEN=60000;       // cycles per field = VBL_NUM/VBL_DEN (59.94 Hz)
 constexpr int LINES=262;                               // scanlines per field used by the H-blank counters
 enum Ev { EV_VBL_START, EV_VBL_END, EV_ALARM, EV_IOP, EV_SPU, EV_DMA0, EV_DMA_LAST=EV_DMA0+9, EV_SIF, EV_IPU, EV_COUNT };
