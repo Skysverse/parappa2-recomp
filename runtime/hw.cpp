@@ -17,7 +17,7 @@ static s64 g_cost;
 static u32 wait_limit(int ch){ u32 std=d_ctrl>>6&3; bool st=(std==1&&ch==1)||(std==2&&ch==2); return st?d_stadr:0xffffffffu; }
 // VU1 runs in parallel with the CPU. After each program the VIF1 stream pauses for as long as that program takes, so packets
 // the CPU sends through the other GIF paths in the meantime arrive in between, as they do on the console.
-static s64 vu_wait; void vif1_busy_for(u32 c){ vu_wait+=(s64)(c+16)*EE_BOOST; }
+static s64 vu_wait; u64 vu_busy_total,vu_runs; void vif1_busy_for(u32 c){ vu_busy_total+=c+16; vu_runs++; vu_wait+=(s64)(c+16)*EE_BOOST; }
 static struct { bool ring,end; } xs[10]; static bool g_active[10];
 // Sends the rest of the current block (madr/qwc). Returns false if the stream has to pause.
 static bool send(int ch,bool mf){ DmaCh& d=dch[ch]; while(d.qwc){ u32 a=mf?ring(d.madr):d.madr,n=d.qwc; if(mf) n=std::min(n,(d_rbor+d_rbsr+16-a)>>4); const u8* p=dma_ptr(a);
