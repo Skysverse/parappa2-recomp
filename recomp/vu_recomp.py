@@ -52,6 +52,19 @@ def writes_vi(l):
     if o in ('fcand','fcor'): return 1
     if o == 'bal': return l['ft'] & 15
     return 0
+# VF registers known to hold finite values at this point: complete results of arithmetic. Reset at every label.
+clean = set()
+def track(a):
+    if a in labels: clean.clear()
+def after(a):
+    u, l = U[a], L[a]; w = None
+    if l['op'] in ('lq', 'lqi', 'lqd', 'mfir', 'mfp', 'rnext', 'rget', 'move', 'mr32') and l['ft']:
+        src_ok = l['op'] in ('move', 'mr32') and (l['fs'] == 0 or l['fs'] in clean) and (l['dest'] == 15 or l['ft'] in clean)
+        (clean.add if src_ok else clean.discard)(l['ft'])
+    if u['op'] in ('add','sub','mul','madd','msub','opmsub') and u['fd']:
+        if u['dest'] == 15 and u['op'] != 'opmsub': clean.add(u['fd'])
+    if u['op'] in ('max', 'mini') and u['fd']: clean.discard(u['fd'])
+    if u['op'] in ('itof', 'ftoi', 'abs') and u['ft']: (clean.add if u['op'] == 'itof' and u['dest'] == 15 else clean.discard)(u['ft'])
 def up(a):
     """returns (compute, commit)"""
     u = U[a]; op, b, m = u['op'], u['bc'], mask(u['dest']); fs, ft, fd = u['fs'], u['ft'], u['fd']
@@ -69,7 +82,8 @@ def up(a):
         dst = 'acc' if op == 'opmula' else vf(fd) if fd else None
     else:
         acc = op in ('adda','suba','mula','madda','msuba'); k = op[:-1] if acc else op
-        e = f'vu_fmac<FM_{k.upper()}>(acc,{vf(fs)},{t})'; dst = 'acc' if acc else vf(fd) if fd else None
+        ca = int(fs == 0 or fs in clean); cb = int(b in ('q',) or (b not in ('i',) and (ft == 0 or ft in clean)))
+        e = f'vu_fmacx<FM_{k.upper()},{ca},{cb}>(acc,{vf(fs)},{t})'; dst = 'acc' if acc else vf(fd) if fd else None
     return f'__m128 u={e};' + (f'MAC(vu_macflags(u,{m}));' if a in need else ''), f'vu_wr<{m}>({dst},u);' if dst else ''
 def lo(a):
     l = L[a]; o = l['op']; m = mask(l.get('dest', 0)); ft, fs, fd = l.get('ft', 0), l.get('fs', 0), l.get('fd', 0); it, is_, id_ = ft & 15, fs & 15, fd & 15
@@ -123,14 +137,14 @@ def stall(a):
     o = L[a]['op']
     return 'WAITQ();' if o in ('waitq', 'div', 'sqrt', 'rsqrt') else 'WAITP();' if o in ('waitp', 'eexp', 'esin', 'erleng') else ''
 def ins(a, extra=''):
-    c, k = up(a); s = lo(a)
+    track(a); c, k = up(a); s = lo(a); after(a)
     t = f'{{cy++;{stall(a)}{c}{extra}{s}{k}}}'
     if U[a]['I']: t += f'I=vu_f(0x{P[a][0]:08x}u);'
     return t
 o = ['#include "vu1_rt.h"', 'void vu1_program(u32 pc){ VU1_ENTER();', 'dispatch: switch(pc){' + ''.join(f'case {a}:goto L{a};' for a in entries) + 'default:fatal("VU1 entered at unknown address %x",pc);}']
 a = 0
 while a < N:
-    if a in labels: o.append(f'L{a}:;')
+    if a in labels: o.append(f'L{a}:;'); clean.clear()
     op = L[a]['op']
     if op in BRANCH:
         l = L[a]; ft, fs = l['ft'] & 15, l['fs'] & 15; t = tgt(a)
@@ -141,7 +155,7 @@ while a < N:
             if fs == prev: A = f'pv{a}'
             if ft == prev: B2 = f'pv{a}'
         cond = {'ibeq': f'{A}=={B2}', 'ibne': f'{A}!={B2}', 'ibltz': f'(s16){A}<0', 'ibgtz': f'(s16){A}>0', 'iblez': f'(s16){A}<=0', 'ibgez': f'(s16){A}>=0'}.get(op)
-        c, k = up(a)
+        track(a); c, k = up(a); after(a)
         if U[a]['E'] or U[a + 1]['E']: raise SystemExit(f'VU1 E bit around a branch at {a:#x}')
         if L[a + 1]['op'] in BRANCH: raise SystemExit(f'VU1 branch in a delay slot at {a:#x}')
         link = f'{vi(ft)}={a + 2};' if op == 'bal' else ''

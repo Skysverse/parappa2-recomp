@@ -106,6 +106,7 @@ void gif_feed(int path,const u8* p,u32 n,bool* eop){ Prof pf(P_GS); gif_path=pat
       if(g.left&&(g.tag0>>46&1)&&flg==0) gs_write(0,g.tag0>>47&0x7ff);
       if(!g.left){ g.active=false; if(g.tag0>>15&1){ if(eop){ *eop=true; return; } } } else if(flg==1) g.left=g.left*g.nreg; continue; }
     u32 flg=(u32)(g.tag0>>58&3);
+    if(flg==0&&g.nreg==3&&g.reg==0&&(g.tag1&0xfff)==0x412&&n>=3){ u32 k=std::min(g.left,n/3); gs_strip(p,k); gif_mode_q[0]=((const u32*)p)[(k-1)*12+2]; p+=k*48; n-=k*3; g.left-=k; if(!g.left){ g.active=false; if((g.tag0>>15&1)&&eop){ *eop=true; return; } } continue; }   // texture coordinate, colour, position: the format of all geometry
     if(flg==0){ while(n&&g.left){ packed((u32)(g.tag1>>(g.reg*4)&15),p); p+=16; n--; if(++g.reg==g.nreg){ g.reg=0; g.left--; } } }
     else if(flg==1){ while(n&&g.left){ for(int k=0;k<2&&g.left;k++){ u64 v; memcpy(&v,p+k*8,8); u32 r=(u32)(g.tag1>>(g.reg*4)&15); if(r<0xe) gs_write(r,v); if(++g.reg==g.nreg) g.reg=0; g.left--; } p+=16; n--; } }
     else { u32 k=std::min(n,g.left); gs_image(p,k*16); p+=k*16; n-=k; g.left-=k; }

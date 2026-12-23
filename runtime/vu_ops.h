@@ -6,6 +6,10 @@ enum { FM_ADD, FM_SUB, FM_MUL, FM_MADD, FM_MSUB };
 INL __m128 vu_clamp(__m128 v){ const __m128i mx=_mm_set1_epi32(0x7f7fffff); __m128i i=_mm_castps_si128(v);
   __m128i sg=_mm_and_si128(i,_mm_set1_epi32((int)0x80000000)); __m128i ab=_mm_andnot_si128(_mm_set1_epi32((int)0x80000000),i);
   return _mm_castsi128_ps(_mm_or_si128(sg,_mm_min_epi32(ab,mx))); }
+// With finite inputs a result can overflow to infinity but never become NaN, so two compares are enough.
+INL __m128 vu_fin(__m128 v){ const __m128 m=_mm_castsi128_ps(_mm_set1_epi32(0x7f7fffff)); return _mm_min_ps(_mm_max_ps(v,_mm_xor_ps(m,_mm_set1_ps(-0.0f))),m); }
+template<int OP,int CA,int CB> INL __m128 vu_fmacx(__m128 acc,__m128 a,__m128 b){ if constexpr(!CA) a=vu_clamp(a); if constexpr(!CB) b=vu_clamp(b);       // CA/CB: operand is known to be finite already; acc always is
+  if constexpr(OP==0) return vu_fin(_mm_add_ps(a,b)); else if constexpr(OP==1) return vu_fin(_mm_sub_ps(a,b)); else { __m128 p=vu_fin(_mm_mul_ps(a,b)); if constexpr(OP==2) return p; else if constexpr(OP==3) return vu_fin(_mm_add_ps(acc,p)); else return vu_fin(_mm_sub_ps(acc,p)); } }
 INL __m128 vu_add(__m128 a,__m128 b){ return vu_clamp(_mm_add_ps(vu_clamp(a),vu_clamp(b))); }
 INL __m128 vu_sub(__m128 a,__m128 b){ return vu_clamp(_mm_sub_ps(vu_clamp(a),vu_clamp(b))); }
 INL __m128 vu_mul(__m128 a,__m128 b){ return vu_clamp(_mm_mul_ps(vu_clamp(a),vu_clamp(b))); }
