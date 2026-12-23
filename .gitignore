@@ -1,0 +1,12 @@
+# Game data: never commit the disc image, anything extracted from it, or code generated from it
+*.iso
+*.bin
+*.pkg
+/extracted/
+/generated/
+/build/
+/saves/
+/captures/
+*.log
+__pycache__/
+/config.ini
