@@ -60,6 +60,7 @@ bool vif1_stalled(){ return v1.stall; }
 void vif1_reset(){ auto b=std::move(v1.buf); v1={}; v1.buf=std::move(b); v1.buf.clear(); vif1_stat=0; }
 static void unpack(const u32* data,u32 nw){
   u32 imm=v1.code&0xffff,num=v1.code>>16&255; if(!num) num=256; u32 fmt=v1.code>>24&15,vn=fmt>>2,vl=fmt&3; bool usn=imm&0x4000,m=v1.code>>28&1; u32 ad=(imm&0x3ff)+((imm&0x8000)?v1.tops:0);
+  { static s64 want=getenv("PR2_VIFSTAT")?atoll(getenv("PR2_VIFSTAT")):-1; if(UNLIKELY(want>=0&&(s64)g_field==want)){ static int n=0; const u32* q=data; if(n++<70) logmsg("[unpack] V%d-%d num %u addr %03x%s%s cl %u wl %u mode %u mask %d:%08x  %08x %08x %08x %08x %08x %08x\n",vn+1,32>>vl,num,ad,usn?" usn":"",(imm&0x8000)?" top":"",v1.cl,v1.wl,v1.mode,m,v1.mask,q[0],nw>1?q[1]:0,nw>2?q[2]:0,nw>3?q[3]:0,nw>4?q[4]:0,nw>5?q[5]:0); } }
   const u8* p=(const u8*)data; const u8* pe=(const u8*)(data+nw); u32 cl=v1.cl,wl=v1.wl?v1.wl:256; u32 es=vl==0?4:vl==1?2:vl==2?1:2; u32 sz=(vl==3)?2:es*(vn+1); u32 cy=0;
   for(u32 i=0;i<num;i++){ u32 v[4]; bool have=!(cl<wl&&cy>=cl);
     if(have&&p+sz<=pe){ if(vl==3){ u16 q; memcpy(&q,p,2); v[0]=(q&31)<<3; v[1]=(q>>5&31)<<3; v[2]=(q>>10&31)<<3; v[3]=(q>>15)<<7; }

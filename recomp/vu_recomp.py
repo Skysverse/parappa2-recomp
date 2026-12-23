@@ -116,11 +116,15 @@ def lo(a):
     if o == 'fmand': return W(it, f'RMAC()&{vi(is_)}')
     if o == 'xtop': return W(it, 'vu1_top')
     if o == 'xitop': return W(it, 'vu1_itop')
-    if o == 'xgkick': return f'vu1_xgkick({vi(is_)});'
+    if o == 'xgkick': return f'KICK({vi(is_)});'
     raise SystemExit(f'VU1 {a:#x}: {o} not implemented')
+def stall(a):
+    """Waits in the lower half hold back the whole pair, so the upper half already sees the new Q or P."""
+    o = L[a]['op']
+    return 'WAITQ();' if o in ('waitq', 'div', 'sqrt', 'rsqrt') else 'WAITP();' if o in ('waitp', 'eexp', 'esin', 'erleng') else ''
 def ins(a, extra=''):
     c, k = up(a); s = lo(a)
-    t = f'{{cy++;{c}{extra}{s}{k}}}'
+    t = f'{{cy++;{stall(a)}{c}{extra}{s}{k}}}'
     if U[a]['I']: t += f'I=vu_f(0x{P[a][0]:08x}u);'
     return t
 o = ['#include "vu1_rt.h"', 'void vu1_program(u32 pc){ VU1_ENTER();', 'dispatch: switch(pc){' + ''.join(f'case {a}:goto L{a};' for a in entries) + 'default:fatal("VU1 entered at unknown address %x",pc);}']

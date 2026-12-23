@@ -3,6 +3,9 @@ import sys, struct, zlib
 def rd(p):
     d = open(p, 'rb').read(); w, h = struct.unpack('<ii', d[18:26]); h = abs(h); return w, h, d[54:]
 out, div, cols, fs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:]
+import os
+fs = [f for f in fs if os.path.exists(f)]
+if not fs: raise SystemExit('no captures')
 im = [rd(f) for f in fs]; w = max(i[0] for i in im) // div; h = max(i[1] for i in im) // div; rows = -(-len(im) // cols)
 W, H = w * cols, h * rows; buf = bytearray(W * H * 3)
 for n, (iw, ih, d) in enumerate(im):

@@ -48,18 +48,31 @@ The game's own recompiled code parses these, so the port does not need separate 
 - PC: i3-1115G4 (2 cores/4 threads), Intel UHD, 7.7 GB RAM, 120 Hz display, about 17 GB free disk.
 
 ## Milestones
-- [ ] boots  - [ ] renders  - [ ] menus  - [ ] first stage playable  - [ ] full game
+- [x] boots (2026-12-22)  - [x] renders (2026-12-22, opening cutscene correct)  - [ ] menus  - [ ] first stage playable  - [ ] full game
 
-## Done
-- Disc inventory, instruction survey, decompile, timing analysis.
-- EE recompiler (`recomp/ee_recomp.py`), native kernel, DMA/VIF/GIF parsing, SIF link and native disc/pad/save services.
-- Measured 2026-12-22: boots through IOP reset, 11 module loads and pad init, then waits for the sound driver.
-- `tools/boot.sh NAME VERBOSITY FIELDS ...` runs short headless boots in parallel.
+## Done (each item observed in a run)
+- `recomp/ee_recomp.py`: all EE code, 2,028 functions with multi-entry dispatch. `recomp/iop_recomp.py`: the seven sound modules.
+  `recomp/vu_recomp.py`: the VU1 program, with flag, Q, P and XGKICK timing.
+- Native EE kernel on fibers, DMA (chains, MFIFO, stall), VIF1, GIF, SIF command/RPC link, disc, pads, memory card folder, file service.
+- SPU2 (voices, envelopes, reverb, AutoDMA) and the IOP kernel: the original drivers initialise and upload samples. Output not yet heard.
+- GS software rasteriser at native 640x224 per field. Logos and the opening cutscene are visually correct.
+- IPU MPEG-2 decoder: written, not yet exercised by the game.
 
 ## Next
-- IOP recompiler for the sound modules (the game is waiting for RPC server 0x80000701 from SDRDRV), then VU1 and GS.
+- Rasteriser speed (about 24 ms per cutscene field now; the budget is 16.7 ms), then window, audio output and input, then menus.
+
+## Lessons that cost time
+- VU: `waitq` stalls the upper half too; XGKICK transfers start after the next instruction; vf0 must be (0,0,0,1) in every context.
+- Texture columns with odd index swap pixels with `x ^ 4`.
+- RPC calls without a callback are completed by clearing the caller's packet, not by a command.
+- Created threads start with nearly the whole stack; the game checks a marker at the stack bottom.
+
+## Test tools
+- `tools/run1.sh FIELDS SHOT_EVERY FIRST_SHOT`: build, run headless, contact sheet in captures/a. Skips drawing before the first shot.
+- `tools/par.sh FIELD DBG...`: one frame under different debug switches, in parallel.
+- Environment: PR2_WATCH, PR2_GSDUMP, PR2_PIX, PR2_OWN, PR2_VUDUMP, PR2_VIFSTAT, PR2_PCM. `tools/sym.py LOG` resolves crash addresses.
 
 ## Temporary stubs
-- `runtime/stubs_tmp.cpp`: placeholder GS, VU1, IPU and IOP module loading. Replaced unit by unit.
+- `runtime/stubs_tmp.cpp`: headless main loop, pad input always neutral, no audio output. To be replaced by the Windows front end.
 
 Every stub must be listed here and removed before the work is called done.
