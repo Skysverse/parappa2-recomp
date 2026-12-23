@@ -10,3 +10,4 @@
 *.log
 __pycache__/
 /config.ini
+/build-lto/
