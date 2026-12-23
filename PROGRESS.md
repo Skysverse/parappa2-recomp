@@ -51,10 +51,15 @@ The game's own recompiled code parses these, so the port does not need separate 
 - [ ] boots  - [ ] renders  - [ ] menus  - [ ] first stage playable  - [ ] full game
 
 ## Done
-- Disc inventory, instruction survey, decompile, timing analysis, `tools/iso_extract.py`, `recomp/r5900.py`.
+- Disc inventory, instruction survey, decompile, timing analysis.
+- EE recompiler (`recomp/ee_recomp.py`), native kernel, DMA/VIF/GIF parsing, SIF link and native disc/pad/save services.
+- Measured 2026-12-22: boots through IOP reset, 11 module loads and pad init, then waits for the sound driver.
+- `tools/boot.sh NAME VERBOSITY FIELDS ...` runs short headless boots in parallel.
 
 ## Next
-- EE recompiler, then the runtime needed to reach the first vsync loop.
+- IOP recompiler for the sound modules (the game is waiting for RPC server 0x80000701 from SDRDRV), then VU1 and GS.
 
 ## Temporary stubs
-None yet. Every stub must be listed here and removed before the work is called done.
+- `runtime/stubs_tmp.cpp`: placeholder GS, VU1, IPU and IOP module loading. Replaced unit by unit.
+
+Every stub must be listed here and removed before the work is called done.
