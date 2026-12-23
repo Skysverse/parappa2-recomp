@@ -12,3 +12,9 @@ static LONG WINAPI on_fault(EXCEPTION_POINTERS* e){
   if(!GetEnvironmentVariableA("PR2_HEADLESS",nullptr,0)) MessageBoxA(nullptr,"The game hit an internal error and has to close.\nDetails were written to parappa2.log.","PaRappa the Rapper 2",MB_ICONERROR);
   TerminateProcess(GetCurrentProcess(),4); return EXCEPTION_CONTINUE_SEARCH; }
 void crash_init(){ AddVectoredExceptionHandler(1,on_fault); }
+
+// Test aid: PR2_SAMPLE=first-last samples the game thread's position every millisecond in that field range (samples.txt, see tools/hot.py).
+#include <thread>
+#include <vector>
+#include <timeapi.h>
+void sampler_start(){ const char* e=getenv("PR2_SAMPLE"); if(!e) return; unsigned long long a=0,b=0; sscanf(e,"%llu-%llu",&a,&b); HANDLE t; DuplicateHandle(GetCurrentProcess(),GetCurrentThread(),GetCurrentProcess(),&t,0,FALSE,DUPLICATE_SAME_ACCESS); std::thread([=]{ timeBeginPeriod(1); std::vector<u32> v; v.reserve(200000); u64 base=(u64)GetModuleHandleW(nullptr); while(g_field<a) Sleep(5); while(g_field<b){ Sleep(1); CONTEXT c{}; c.ContextFlags=CONTEXT_CONTROL; SuspendThread(t); if(GetThreadContext(t,&c)) v.push_back((u32)(c.Rip-base)); ResumeThread(t); } FILE* f=fopen("samples.txt","w"); for(u32 x:v) fprintf(f,"%x\n",x); fclose(f); }).detach(); }

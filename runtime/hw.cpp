@@ -21,7 +21,7 @@ static s64 vu_wait; void vif1_busy_for(u32 c){ vu_wait+=(s64)(c+16)*EE_BOOST; }
 static struct { bool ring,end; } xs[10]; static bool g_active[10];
 // Sends the rest of the current block (madr/qwc). Returns false if the stream has to pause.
 static bool send(int ch,bool mf){ DmaCh& d=dch[ch]; while(d.qwc){ u32 a=mf?ring(d.madr):d.madr,n=d.qwc; if(mf) n=std::min(n,(d_rbor+d_rbsr+16-a)>>4); const u8* p=dma_ptr(a);
-    if(ch==1){ u32 i=0; for(;i<n&&!vu_wait;i++) vif1_feed((const u32*)(p+i*16),4); n=i; } else gif_feed(3,p,n); g_cost+=n*2; d.madr+=n*16; d.qwc-=n; if(vu_wait) return false; } return true; }
+    if(ch==1) n=vif1_feed((const u32*)p,n*4)/4; else gif_feed(3,p,n); g_cost+=n*2; d.madr+=n*16; d.qwc-=n; if(vu_wait) return false; } return true; }
 static void run_source(int ch){                         // returns when finished or when it has to wait for VU1, ring data or the stall address
   DmaCh& d=dch[ch]; bool mf=mfifo_ch()==(u32)ch; g_cost=0; u32 mode=d.chcr>>2&3; auto finish=[&]{ g_active[ch]=false; xs[ch]={}; dma_done(ch,g_cost*EE_BOOST); }; auto pause=[&]{ s64 w=vu_wait; vu_wait=0; ev_in(EV_VIF1,w+g_cost*EE_BOOST); };
   if(ch==1&&!(d.chcr&1)){ gs_readback((u8*)eep(d.madr&0x1ffffff),d.qwc*16); d.qwc=0; finish(); return; }
@@ -60,7 +60,7 @@ void dma_start(int ch){ static const u64 gslog=getenv("PR2_GSLOG")?strtoull(gete
   switch(ch){ case 1: case 2: g_active[ch]=true; xs[ch]={}; { u32 id=dch[ch].chcr>>28&7; if((dch[ch].chcr>>2&3)==1&&dch[ch].qwc&&(id==0||id==7)) xs[ch].end=true; } run_source(ch); break; case 3: ipu_out_start(); break; case 4: ipu_dma_try(); break; case 5: break; case 8: spr_from(); break; case 9: spr_to(); break; default: fatal("DMA channel %d is not implemented",ch); } }
 
 // ---- VIF1
-u32 vif1_stat; static struct { u32 cl,wl,mode,mask,row[4],col[4],base,ofst,tops,top,itops,itop,mark,num,code,err; bool dbf,stall,mskp3; u32 cmd,need,addr,cnt,cyc; std::vector<u32> buf; } v1;
+u32 vif1_stat; static struct { u32 cl,wl,mode,mask,row[4],col[4],base,ofst,tops,top,itops,itop,mark,num,code,err; bool dbf,stall,mskp3; u32 cmd,need,addr,cnt,cyc; bool direct; u32 dpos; std::vector<u32> buf; } v1;
 bool vif1_stalled(){ return v1.stall; }
 void vif1_reset(){ auto b=std::move(v1.buf); v1={}; v1.buf=std::move(b); v1.buf.clear(); vif1_stat=0; }
 static void unpack(const u32* data,u32 nw){
@@ -78,16 +78,18 @@ static void vif_exec(u32 pc,bool cont){ static u32 lastpc; v1.itop=v1.itops; v1.
 static void vif_finish(){ u32 cmd=v1.cmd; const u32* b=v1.buf.data(); u32 n=(u32)v1.buf.size();
   if(cmd==0x20) v1.mask=b[0]; else if(cmd==0x30) memcpy(v1.row,b,16); else if(cmd==0x31) memcpy(v1.col,b,16);
   else if(cmd==0x4a) vu1_check_program(v1.code&0xffff,b,n); else if(cmd==0x50||cmd==0x51) gif_feed(2,(const u8*)b,n/4); else if(cmd>=0x60) unpack(b,n); v1.buf.clear(); v1.need=0; }
-void vif1_feed(const u32* w,u32 n){
-  while(n){
-    if(v1.need){ u32 k=std::min(n,v1.need); v1.buf.insert(v1.buf.end(),w,w+k); w+=k; n-=k; v1.need-=k; if(!v1.need) vif_finish(); continue; }
+u32 vif1_feed(const u32* w,u32 n){ const u32* w0=w;
+  while(n){ if(vu_wait&&!((w-w0)&3)) break;
+    if(v1.need){ u32 k=std::min(n,v1.need);
+      if(v1.direct){ u32 at=v1.dpos&0xfff,k1=std::min(k,0x1000-at); memcpy(vu1_mem+at*4,w,k1*4); if(k1<k) memcpy(vu1_mem,w+k1,(k-k1)*4); v1.dpos+=k; w+=k; n-=k; v1.need-=k; if(!v1.need) v1.direct=false; continue; }   // plain V4-32 data goes straight to VU memory
+      v1.buf.insert(v1.buf.end(),w,w+k); w+=k; n-=k; v1.need-=k; if(!v1.need) vif_finish(); continue; }
     u32 c=*w++; n--; v1.code=c; u32 cmd=v1.cmd=c>>24&0x7f, imm=c&0xffff, num=c>>16&255;
     if((c>>31)){ vif1_stat|=0x800; intc_raise(INTC_VIF1); }
     switch(cmd){ case 0: break; case 1: v1.cl=imm&255; v1.wl=imm>>8; break; case 2: v1.ofst=imm&0x3ff; v1.dbf=false; v1.tops=v1.base; break; case 3: v1.base=imm&0x3ff; break; case 4: v1.itops=imm&0x3ff; break; case 5: v1.mode=imm&3; break;
       case 6: v1.mskp3=imm>>15; break; case 7: v1.mark=imm; vif1_stat|=0x40; break; case 0x10: case 0x11: case 0x13: break; case 0x14: case 0x15: vif_exec(imm,false); break; case 0x17: vif_exec(0,true); break;
       case 0x20: v1.need=1; break; case 0x30: case 0x31: v1.need=4; break; case 0x4a: v1.need=(num?num:256)*2; break; case 0x50: case 0x51: v1.need=(imm?imm:65536)*4; break;
-      default: if(cmd>=0x60){ u32 q=num?num:256,vn=cmd>>2&3,vl=cmd&3; u32 cl=v1.cl,wl=v1.wl?v1.wl:256; u32 real=cl>=wl?q:cl*(q/wl)+std::min(q%wl,cl); u32 bits=vl==3?16:(32>>vl)*(vn+1); v1.need=(real*bits+31)/32; if(!v1.need) vif_finish(); }
-        else fatal("unknown VIF1 command %08x",c); } } }
+      default: if(cmd>=0x60){ u32 q=num?num:256,vn=cmd>>2&3,vl=cmd&3; u32 cl=v1.cl,wl=v1.wl?v1.wl:256; u32 real=cl>=wl?q:cl*(q/wl)+std::min(q%wl,cl); u32 bits=vl==3?16:(32>>vl)*(vn+1); v1.need=(real*bits+31)/32; if(!v1.need) vif_finish(); else if(vn==3&&vl==0&&cl==wl&&v1.mode==0&&!(cmd&0x10)){ v1.direct=true; v1.dpos=(((c&0x3ff)+((c&0x8000)?v1.tops:0))&0x3ff)*4; } }
+        else fatal("unknown VIF1 command %08x",c); } } return (u32)(w-w0); }
 
 // ---- GIF
 static struct GifPath { u64 tag0,tag1; u32 left,nreg,reg; bool active; } gp[4]; static u32 gif_mode_q[4]; int gif_path;
@@ -150,4 +152,4 @@ void io_w64(EE* c,u32 a,u64 v){ if((a&0xffff0000u)==0x12000000) gs_priv_w(a,v); 
 void io_w128(EE* c,u32 a,__m128i v){ alignas(16) u32 w[4]; _mm_store_si128((__m128i*)w,v); switch(a&~0xfu){ case 0x10004000: return; case 0x10005000: vif1_feed(w,4); return; case 0x10006000: gif_feed(3,(u8*)w,1); return; case 0x10007010: ipu_infifo((u8*)w,1); return; } io_w32(c,a,w[0]); }
 void hw_init(){ ev_fn[EV_VIF1]=on_vif1; ev_fn[EV_KICK]=on_kick; ev_fn[EV_DMA0+1]=on_dma<1>; ev_fn[EV_DMA0+2]=on_dma<2>; ev_fn[EV_DMA0+3]=on_dma<3>; ev_fn[EV_DMA0+4]=on_dma<4>; ev_fn[EV_DMA0+8]=on_dma<8>; ev_fn[EV_DMA0+9]=on_dma<9>; v1.buf.reserve(1<<16); }
 // CPCOND0 is true once every DMA channel selected in PCR has completed.
-bool ee_cpcond0(EE*){ return ((dmac_stat|~d_pcr)&0x3ff)==0x3ff; }
+bool ee_cpcond0(EE* c){ bool r=((dmac_stat|~d_pcr)&0x3ff)==0x3ff; if(!r) c->cyc=-1; return r; }   // polled in a loop: go straight to the next event
