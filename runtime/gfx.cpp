@@ -18,7 +18,7 @@ static double ms(){ static LARGE_INTEGER f=[]{ LARGE_INTEGER q; QueryPerformance
 // card's own texture filters. Variants: TEX textured, ATEST alpha test, DUAL blending (second output: how much of the background stays).
 static const char HLSL[]=R"(
 cbuffer F:register(b0){ float alpha,orig; float2 hs; float2 inv; float filt; float pad0; };
-cbuffer P:register(b1){ float4 co; float fix,useas,yh,fba; int tfx,tcc,fst,lin; int wms,wmt,atst; float aref; int4 reg; float2 tsz; float2 ts; int2 dim; float ascale; int levels; float lodk,lodm; int lcm,isrt; float4 lim; float2 uk; float2 pk; };
+cbuffer P:register(b1){ float4 co; float fix,useas,yh,fba; int tfx,tcc,fst,lin; int wms,wmt,atst; float aref; int4 reg; float2 tsz; float2 ts; int2 dim; float ascale; int levels; float lodk,lodm; int lcm,isrt; float4 lim; float2 uk; float2 pk; float cuta,cutb,opaque,pad1; };
 Texture2D T:register(t0); SamplerState S:register(s0);
 struct VI{ float4 p:P; float4 zq:Q; float4 st:S; float4 c:C; float4 d:D; int4 b:B; float2 a:A; };
 struct VO{ float4 pos:SV_Position; noperspective centroid float4 c:C; noperspective centroid float3 st:T; nointerpolation float4 b:B; };
@@ -52,10 +52,15 @@ void ps(VO i,out float4 o0:SV_Target0){
 #endif
   float4 c=CUT(i.c*255+0.01); float a=c.a; float3 rgb=c.rgb;
 #if TEX
-  float4 t=fetch(i); [branch] if(tfx==0){ rgb=min(CUT(rgb*t.rgb/128+0.001),255); if(tcc) a=min(CUT(a*t.a/128+0.001),255); } else if(tfx==1){ rgb=t.rgb; if(tcc) a=t.a; } else { rgb=min(CUT(rgb*t.rgb/128)+a,255); if(tcc) a=tfx==2?min(a+t.a,255):t.a; }
+  float4 t=fetch(i);
+#if !ORIG
+  // Cut-out pictures (every texel fully solid or fully clear): smoothing mixes the black of the clear texels into the border. Undo that, and cut solid shapes at the middle of the border.
+  if(cuta>0){ if(cutb>0) t.rgb*=cuta/max(t.a,cuta*0.1); if(opaque>0) t.a=t.a>=cuta*0.5?cuta:0; }
+#endif
+  [branch] if(tfx==0){ rgb=min(CUT(rgb*t.rgb/128+0.001),255); if(tcc) a=min(CUT(a*t.a/128+0.001),255); } else if(tfx==1){ rgb=t.rgb; if(tcc) a=t.a; } else { rgb=min(CUT(rgb*t.rgb/128)+a,255); if(tcc) a=tfx==2?min(a+t.a,255):t.a; }
 #endif
 #if ATEST
-  { bool k=true; float r=aref; if(atst==6) k=a>r+(ATEST-1)*0.5; else if(atst==5) k=a>=r; else if(atst==2) k=a<r; else if(atst==3) k=a<=r; else if(atst==4) k=floor(a)==r; else if(atst==7) k=floor(a)!=r; if(!k) discard; }
+  { bool k=true; float r=aref; if(atst==6) k=floor(a+0.02)>r; else if(atst==5) k=a>=r; else if(atst==2) k=a<r; else if(atst==3) k=a<=r; else if(atst==4) k=floor(a)==r; else if(atst==7) k=floor(a)!=r; if(!k) discard; }
 #endif
   if(fba>0&&a<128) a+=128;
 #if DUAL
@@ -80,11 +85,11 @@ float4 ps(O o):SV_Target{ float2 u=o.u; float3 c=T.SampleLevel(S,u,0).rgb; float
   float ka=h?u.x-a.x:u.y-a.y,kb=h?b.x-u.x:b.y-u.y; bool na=ka<kb; float k=0.5-min(ka,kb)/(ka+kb); bool ok=((na?ea:eb)<0)!=(m-lm<0); float off=ok?k:0; float av=(2*(n+s+w+e)+nw+ne+sw+se)/12,sb=saturate(abs(av-m)/r); sb=sb*sb*(3-2*sb); off=max(off,sb*sb*0.5); float2 f=u; if(h) f.y+=off*st; else f.x+=off*st; return float4(T.SampleLevel(S,f,0).rgb,1); }
 )";
 struct CF{ float alpha,orig,hx,hy,ix,iy,filt,p; };
-struct alignas(256) CP{ float co[4]; float fix,useas,yh,fba; int tfx,tcc,fst,lin,wms,wmt,atst; float aref; int reg[4]; float tsz[2],ts[2]; int dim[2]; float ascale; int levels; float lodk,lodm; int lcm,isrt; float lim[4],uk[2],pk[2]; };
+struct alignas(256) CP{ float co[4]; float fix,useas,yh,fba; int tfx,tcc,fst,lin,wms,wmt,atst; float aref; int reg[4]; float tsz[2],ts[2]; int dim[2]; float ascale; int levels; float lodk,lodm; int lcm,isrt; float lim[4],uk[2],pk[2],cuta,cutb,opaque,pad1; };
 struct V2{ float x,y,px,py,z,q,pz,pq,s,t,ps,pt; u32 c,pc; s16 b[4]; float ax,ay; };
 struct Target{ ID3D11Texture2D* tex=nullptr; ID3D11RenderTargetView* rtv=nullptr; ID3D11ShaderResourceView* srv=nullptr; ID3D11Texture2D* res=nullptr; ID3D11ShaderResourceView* rsrv=nullptr; ID3D11Texture2D* back=nullptr; bool changed=true; bool keep=false,saved=false; void free(){ rel(tex); rel(rtv); rel(srv); rel(res); rel(rsrv); rel(back); } };
 struct Rep{ u32 k[3]; bool ok; };
-struct GpuTex{ ID3D11Texture2D* t=nullptr; ID3D11ShaderResourceView* v=nullptr; u64 used=0; };
+struct GpuTex{ float cuta=0,cutb=0; ID3D11Texture2D* t=nullptr; ID3D11ShaderResourceView* v=nullptr; u64 used=0; };
 struct Gfx{ ID3D11Device* d; ID3D11DeviceContext* c; ID3D11DeviceContext1* c1=nullptr; GQuality q; ID3D11VertexShader* vs=nullptr; ID3D11PixelShader* ps[16]={}; ID3D11VertexShader* fv=nullptr; ID3D11PixelShader* fp=nullptr; ID3D11Buffer* fc=nullptr; ID3D11Texture2D* ft=nullptr; ID3D11RenderTargetView* frt=nullptr; ID3D11ShaderResourceView* fsv=nullptr; ID3D11SamplerState* sam[2][2][2]={}; ID3D11InputLayout* il=nullptr; ID3D11Buffer *cf=nullptr,*cp=nullptr,*vb=nullptr,*ib=nullptr; u32 cpn=0,vbn=0,ibn=0; ID3D11RasterizerState* rs=nullptr; ID3D11BlendState* bs[4][16]={}; ID3D11DepthStencilState* ds[2][4]={};
   std::unordered_map<int,Target> rt; ID3D11Texture2D *z=nullptr,*zback=nullptr; ID3D11DepthStencilView* dsv=nullptr; bool zkeep=false,zsaved=false; std::unordered_map<u64,GpuTex> tex; u64 tick=0; GRecP cur,prev; int renders=0; GMotion mo; std::vector<V2> v; std::vector<GpuTex> ups; std::vector<CP> cps; std::vector<u8> uc,up; std::vector<Rep> rc,rp; };
 static void fail(const char* w){ fatal("The graphics card could not set up the enhanced renderer (%s). Delete config.ini to go back to the original picture.",w); }
@@ -178,7 +183,7 @@ void gfx_frame(Gfx* g,GRecP rec){ gfx_region(*rec); gfx_texdump(*rec); double t0
   for(size_t i=0;i<C.draws.size();i++){ const GDraw& d=C.draws[i]; const GState& s=d.s; if(s.op==G_CLEARZ){ zseen=true; continue; } if(s.src>=0){ target(g,s.src); if(!seen.count(s.src)){ seen[s.src]=1; g->rt[s.src].keep=true; } } if(s.op==G_DRAW&&!d.icount) continue; if(s.op==G_DRAW&&(s.zwrite||s.zge)&&!zseen){ zseen=true; g->zkeep=true; } if(s.mask||s.op!=G_DRAW){ if(!seen.count(s.target)){ seen[s.target]=1; target(g,s.target).keep=!covers(C,d); } }
     CP& p=g->cps[i]; memset(&p,0,sizeof p); if(s.op==G_UPLOAD){ const u32* px=&C.data[d.data]; g->ups.push_back(upload_tex(g,&px,d.rw,d.rh,1)); V2* v=&g->v[nv+i*4]; for(int k=0;k<4;k++){ v[k]={}; v[k].x=v[k].px=(float)(d.dx+(k&1)*d.rw); v[k].y=v[k].py=(float)(d.dy+(k>>1)*d.rh); v[k].s=v[k].ps=(float)((k&1)*d.rw); v[k].t=v[k].pt=(float)((k>>1)*d.rh); v[k].q=v[k].pq=1; } p.co[0]=1; p.tfx=1; p.tcc=1; p.fst=1; p.lin=!g->q.original; p.wms=p.wmt=1; p.atst=1; p.tsz[0]=p.dim[0]=d.rw; p.tsz[1]=(float)(p.dim[1]=d.rh); p.tsz[0]=d.rw; p.ts[0]=p.ts[1]=1; p.ascale=255; p.levels=1; p.lim[0]=p.lim[1]=-1e6f; p.lim[2]=p.lim[3]=1e6f; p.pk[0]=1.f/d.rw; p.pk[1]=1.f/d.rh; p.uk[0]=p.pk[0]; p.uk[1]=p.pk[1]; continue; }
     if(s.op!=G_DRAW) continue; if(!s.abe) p.co[0]=1; else { if(s.A==0) p.co[1]+=1; if(s.A==1) p.co[3]+=1; if(s.B==0) p.co[1]-=1; if(s.B==1) p.co[3]-=1; if(s.D==0) p.co[0]+=1; if(s.D==1) p.co[2]+=1; if(s.C==1){ p.co[0]=1; p.co[1]=p.co[2]=p.co[3]=0; } else if(p.co[1]<0&&p.co[0]==0) p.co[1]=-p.co[1]; } p.lim[0]=p.lim[1]=-1e6f; p.lim[2]=p.lim[3]=1e6f; p.fix=s.fix/128.f; p.useas=s.C!=2; p.yh=s.yhalf*0.5f; p.fba=s.fba; p.tfx=s.tfx; p.tcc=s.tcc; p.fst=s.fst; p.lin=s.lin; p.wms=s.wms; p.wmt=s.wmt; p.atst=s.atst; p.aref=s.aref; p.reg[0]=s.minu; p.reg[1]=s.maxu; p.reg[2]=s.minv; p.reg[3]=s.maxv; p.tsz[0]=s.tw; p.tsz[1]=s.th; p.ts[0]=p.ts[1]=1; p.levels=1; p.ascale=255;
-    if(s.src>=0){ p.isrt=1; p.ts[0]=(float)g->q.sx; p.ts[1]=(float)g->q.sy; p.dim[0]=(int)W(g); p.dim[1]=(int)H(g); p.ascale=128; } else if(s.tex>=0){ const GTex& t=C.tex[s.tex]; p.dim[0]=t.w; p.dim[1]=t.h; p.levels=t.levels; p.lodk=s.lodk/16.f; p.lodm=(float)(1<<s.lodl); p.lcm=s.lcm; GpuTex& u=g->tex[t.uid]; if(!u.t){ u=upload_tex(g,t.px,t.w,t.h,t.levels); } u.used=g->tick; }
+    if(s.src>=0){ p.isrt=1; p.ts[0]=(float)g->q.sx; p.ts[1]=(float)g->q.sy; p.dim[0]=(int)W(g); p.dim[1]=(int)H(g); p.ascale=128; } else if(s.tex>=0){ const GTex& t=C.tex[s.tex]; p.dim[0]=t.w; p.dim[1]=t.h; p.levels=t.levels; p.lodk=s.lodk/16.f; p.lodm=(float)(1<<s.lodl); p.lcm=s.lcm; GpuTex& u=g->tex[t.uid]; if(!u.t){ u=upload_tex(g,t.px,t.w,t.h,t.levels); u32 A=0; bool two=true,black=true,clear=false; for(int k=0;k<t.w*t.h&&two;k++){ u32 x=t.px[0][k],al=x>>24; if(!al){ clear=true; if(x&0xffffff) black=false; } else if(!A) A=al; else if(A!=al) two=false; } if(two&&clear&&A){ u.cuta=(float)A; u.cutb=black; } } if(!g->q.original&&t.levels==1){ p.cuta=u.cuta; p.cutb=u.cutb; p.opaque=!s.abe&&s.atst!=1; } u.used=g->tick; }
     if(s.tme){ p.pk[0]=1.f/p.dim[0]; p.pk[1]=1.f/p.dim[1]; for(int k=0;k<2;k++){ p.uk[k]=(s.fst?1:p.tsz[k])*p.ts[k]*p.pk[k]; if((k?s.wmt:s.wms)==2){ p.lim[k]=(p.reg[k*2]*p.ts[k]+.5f)*p.pk[k]; p.lim[k+2]=((p.reg[k*2+1]+1)*p.ts[k]-.5f)*p.pk[k]; } } } }
   if(g->tick%120==0) for(auto i=g->tex.begin();i!=g->tex.end();) if(i->second.used+240<g->tick){ rel(i->second.v); rel(i->second.t); i=g->tex.erase(i); } else ++i;
   // Widescreen: the 3D view was squeezed to hold more of the scene, and the window stretches it back. Text, icons and gauges are squeezed here around
