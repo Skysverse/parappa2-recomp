@@ -50,7 +50,7 @@ The game's own recompiled code parses these, so the port does not need separate 
 - PC: i3-1115G4 (2 cores/4 threads), Intel UHD, 7.7 GB RAM, 120 Hz display, about 17 GB free disk.
 
 ## Milestones
-- [x] boots (2026-12-22)  - [x] renders (2026-12-22, opening cutscene correct)  - [x] menus (2026-12-22: title, turntable loading, world map)  - [x] first stage playable (2026-12-22: practice, scenes, song and ending with the test bot; real-time check pending)  - [x] stages 1-8, bonus rounds, ending and credits play through with the test player (2026-12-22)  - [ ] full game verified (see Next)
+- [x] boots (2026-12-22)  - [x] renders (2026-12-22, opening cutscene correct)  - [x] menus (2026-12-22: title, turntable loading, world map)  - [x] first stage playable (2026-12-22: practice, scenes, song and ending with the test bot; real-time check pending)  - [x] stages 1-8, bonus rounds, ending and credits play through with the test player (2026-12-22)  - [x] full game with the test player on the release build; see "Not verified" for what needs a person
 
 ## Done (each item observed in a run)
 - Recompilers: `recomp/ee_recomp.py` (EE, 2,028 functions, multi-entry), `recomp/iop_recomp.py` (7 sound modules), `recomp/vu_recomp.py` (VU1).
@@ -60,6 +60,21 @@ The game's own recompiled code parses these, so the port does not need separate 
   save, load and playback; VS Computer; VS Player 2; options; pause, retry, quit to map; Cool rank to the end of stage 1 (rank set by PR2_RANK).
 - MPEG trailer (title left alone for 8 loops, about half an hour): plays, can be skipped, sound identical to the disc's track.
 - Window, fullscreen, minimise, controls dialog and a rebound key checked in the real window.
+
+## Speed (release build, i3-1115G4, 2 cores, real time, cutscenes included, 170 s per stage)
+| Stage | Average fps | Late frames of 10,141 | 95 % of frames under | Sound dropouts |
+|---|---|---|---|---|
+| 1 | 59.94 | 5 | 10.7 ms | 0 |
+| 2 | 59.94 | 6 | 11.8 ms | 1 |
+| 3 | 59.94 | 2 | 10.8 ms | 0 |
+| 4 | 59.94 | 1 | 10.6 ms | 0 |
+| 5 | 59.94 | 1 | 8.4 ms | 0 |
+| 6 | 59.94 | 1 | 8.7 ms | 0 |
+| 7 | 59.94 | 1 | 8.5 ms | 0 |
+| 8 | 59.94 | 4 | 9.9 ms | 1 |
+
+Stages 5 and 8 were timed with the final build, the others just before its last speed-up. The MPEG trailer hitches for 13 frames while it
+loads, before its first picture. Sound delay is estimated at about 45-50 ms (queue 25-30 ms, Windows 20 ms) and is compensated in the song clock.
 
 ## Not verified
 - By ear: nobody has listened to it. Music blocks are compared with the disc; effects and rap voices are only known to be present.

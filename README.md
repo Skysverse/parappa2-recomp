@@ -30,6 +30,8 @@ Start `parappa2.exe`. The first time it asks for your disc image and remembers i
 | Fullscreen | F11 or Alt+Enter (Esc leaves) |
 | Pause the program | Pause |
 
+In the game's menus Cross is OK and Triangle is Cancel or No.
+
 Xbox-compatible gamepads work without setup (A is Cross, B Circle, X Square, Y Triangle). A second gamepad is player 2.
 
 `config.ini` also holds the volume, window size, picture smoothing and `buffer_ms`. A lower `buffer_ms` gives less sound delay,
