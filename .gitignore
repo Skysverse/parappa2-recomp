@@ -16,3 +16,4 @@ __pycache__/
 /dist/
 /build-release/
 /build-pgo/
+/build-gfx/

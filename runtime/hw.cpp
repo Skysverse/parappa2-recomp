@@ -112,11 +112,13 @@ void gif_feed(int path,const u8* p,u32 n,bool* eop){ Prof pf(P_GS); gif_path=pat
     else { u32 k=std::min(n,g.left); gs_image(p,k*16); p+=k*16; n-=k; g.left-=k; }
     if(!g.left){ g.active=false; if((g.tag0>>15&1)&&eop){ *eop=true; return; } } } }
 // A VU1 program may send many packets over its run. Each is copied out and delivered at the cycle the program issued it.
-struct Kick{ s64 t; u32 off,nq; }; static std::vector<Kick> kq; static std::vector<u8> kdata; static size_t kpos;
-static void on_kick(s64 t){ while(kpos<kq.size()&&kq[kpos].t<=t){ Kick k=kq[kpos++]; gif_feed(1,kdata.data()+k.off,k.nq); } if(kpos==kq.size()){ kq.clear(); kdata.clear(); kpos=0; } else ev_at(EV_KICK,kq[kpos].t); }
+extern u32 vu1_input_id,vu1_kick_no,gs_strip_id;
+struct Kick{ s64 t; u32 off,nq,id; }; static std::vector<Kick> kq; static std::vector<u8> kdata; static size_t kpos;
+static void on_kick(s64 t){ while(kpos<kq.size()&&kq[kpos].t<=t){ Kick k=kq[kpos++]; gs_strip_id=k.id; gif_feed(1,kdata.data()+k.off,k.nq); gs_strip_id=0; } if(kpos==kq.size()){ kq.clear(); kdata.clear(); kpos=0; } else ev_at(EV_KICK,kq[kpos].t); }
 void vu1_xgkick(u32 a,u32 cyc){ a&=0x3ff; u32 off=(u32)kdata.size(),n=0; auto take=[&](u32 q){ while(q){ u32 k=std::min(q,1024-a); kdata.insert(kdata.end(),vu1_mem+a*16,vu1_mem+(a+k)*16); a=(a+k)&0x3ff; q-=k; n+=k; } };
   for(;;){ u64 t0; memcpy(&t0,vu1_mem+a*16,8); u32 nl=(u32)t0&0x7fff,nr=(u32)(t0>>60),fl=(u32)(t0>>58&3); if(!nr) nr=16; take(1+(fl==0?nl*nr:fl==1?(nl*nr+1)/2:nl)); if(t0>>15&1) break; if(n>4096) fatal("XGKICK packet without an end"); }
-  kq.push_back({now()+vu_wait+(s64)cyc*EE_BOOST,off,n}); if(kq.size()-kpos==1) ev_at(EV_KICK,kq.back().t); }
+  static const u64 vl=getenv("PR2_VULOG")?strtoull(getenv("PR2_VULOG"),nullptr,10):~0ull; if(UNLIKELY(g_field==vl)){ u64 t0,t1; memcpy(&t0,kdata.data()+off,8); memcpy(&t1,kdata.data()+off+8,8); logmsg("[kick] %u qw tag %llx regs %llx\n",n,t0,t1); }
+  kq.push_back({now()+vu_wait+(s64)cyc*EE_BOOST,off,n,vu1_input_id+vu1_kick_no*0x9e3779b1u}); vu1_kick_no++; if(kq.size()-kpos==1) ev_at(EV_KICK,kq.back().t); }
 
 // ---- timers
 static struct { u32 mode,comp,hold; s64 base; } tm[4];
