@@ -1,6 +1,7 @@
 // EE hardware: register file, DMA controller (chains, MFIFO, stall control), VIF1, GIF tag parsing, timers.
 #include "hw.h"
 #include "prof.h"
+#include "gfx.h"
 #include <vector>
 #include <algorithm>
 DmaCh dch[10]; u32 d_ctrl,d_pcr,d_sqwc,d_rbor,d_rbsr,d_stadr,d_enable=0x1201;
@@ -112,13 +113,14 @@ void gif_feed(int path,const u8* p,u32 n,bool* eop){ Prof pf(P_GS); gif_path=pat
     else { u32 k=std::min(n,g.left); gs_image(p,k*16); p+=k*16; n-=k; g.left-=k; }
     if(!g.left){ g.active=false; if((g.tag0>>15&1)&&eop){ *eop=true; return; } } } }
 // A VU1 program may send many packets over its run. Each is copied out and delivered at the cycle the program issued it.
-extern u32 vu1_input_id,vu1_kick_no,gs_strip_id;
-struct Kick{ s64 t; u32 off,nq,id; }; static std::vector<Kick> kq; static std::vector<u8> kdata; static size_t kpos;
-static void on_kick(s64 t){ while(kpos<kq.size()&&kq[kpos].t<=t){ Kick k=kq[kpos++]; gs_strip_id=k.id; gif_feed(1,kdata.data()+k.off,k.nq); gs_strip_id=0; } if(kpos==kq.size()){ kq.clear(); kdata.clear(); kpos=0; } else ev_at(EV_KICK,kq[kpos].t); }
+extern u32 vu1_input_id,vu1_kick_no,vu1_input_id2;
+struct Kick{ s64 t; u32 off,nq,id,id2,obj; }; static std::vector<Kick> kq; static std::vector<u8> kdata; static size_t kpos;
+static void on_kick(s64 t){ while(kpos<kq.size()&&kq[kpos].t<=t){ Kick k=kq[kpos++]; if(k.id){ gs_strip_info={k.id,k.id2,k.obj}; } gif_feed(1,kdata.data()+k.off,k.nq); gs_strip_info={}; } if(kpos==kq.size()){ kq.clear(); kdata.clear(); kpos=0; } else ev_at(EV_KICK,kq[kpos].t); }
+void vu1_run_object(u32 h){ for(size_t i=kq.size();i>kpos&&vu1_kick_no;i--,vu1_kick_no--) kq[i-1].obj=h; }     // the packets of the run that just ended
 void vu1_xgkick(u32 a,u32 cyc){ a&=0x3ff; u32 off=(u32)kdata.size(),n=0; auto take=[&](u32 q){ while(q){ u32 k=std::min(q,1024-a); kdata.insert(kdata.end(),vu1_mem+a*16,vu1_mem+(a+k)*16); a=(a+k)&0x3ff; q-=k; n+=k; } };
   for(;;){ u64 t0; memcpy(&t0,vu1_mem+a*16,8); u32 nl=(u32)t0&0x7fff,nr=(u32)(t0>>60),fl=(u32)(t0>>58&3); if(!nr) nr=16; take(1+(fl==0?nl*nr:fl==1?(nl*nr+1)/2:nl)); if(t0>>15&1) break; if(n>4096) fatal("XGKICK packet without an end"); }
   static const u64 vl=getenv("PR2_VULOG")?strtoull(getenv("PR2_VULOG"),nullptr,10):~0ull; if(UNLIKELY(g_field==vl)){ u64 t0,t1; memcpy(&t0,kdata.data()+off,8); memcpy(&t1,kdata.data()+off+8,8); logmsg("[kick] %u qw tag %llx regs %llx\n",n,t0,t1); }
-  kq.push_back({now()+vu_wait+(s64)cyc*EE_BOOST,off,n,vu1_input_id+vu1_kick_no*0x9e3779b1u}); vu1_kick_no++; if(kq.size()-kpos==1) ev_at(EV_KICK,kq.back().t); }
+  Kick k{now()+vu_wait+(s64)cyc*EE_BOOST,off,n,0,0,0}; if(gs_gpu_on()){ k.id=(vu1_input_id+vu1_kick_no*0x9e3779b1u)|1; k.id2=(vu1_input_id2+vu1_kick_no*0x85ebca77u)|1; } kq.push_back(k); vu1_kick_no++; if(kq.size()-kpos==1) ev_at(EV_KICK,kq.back().t); }
 
 // ---- timers
 static struct { u32 mode,comp,hold; s64 base; } tm[4];
