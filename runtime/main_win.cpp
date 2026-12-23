@@ -21,7 +21,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cmath>
-namespace fs=std::filesystem; void crash_init(); void iop_init(); void gs_dump_flush(); void gs_own_flush(); std::string settings_ui(HWND);
+namespace fs=std::filesystem; void crash_init(); void iop_init(); void gs_dump_flush(); void gs_own_flush(); void gs_vram_dump(); std::string settings_ui(HWND);
 static bool headless=false; static u64 maxf=0; static HWND wnd; static std::atomic<bool> quitting{false},paused{false}; static std::atomic<u32> presented{0};
 // ---- scripted input for tests: lines "first_field last_field button [button...]"
 struct Script{ u64 a,b; u16 m; }; static std::vector<Script> script;
@@ -61,7 +61,7 @@ static void present_thread(){ ID3D11Device* d=nullptr; ID3D11DeviceContext* c=nu
 static void shot(){ static GsPicture p; gs_picture(p); char n[64]; snprintf(n,64,"f%05llu.bmp",g_field); FILE* f=fopen(n,"wb"); int h=p.h*2; u32 sz=(u32)(p.w*h*4); u8 hd[54]={'B','M'}; *(u32*)(hd+2)=54+sz; *(u32*)(hd+10)=54; *(u32*)(hd+14)=40; *(s32*)(hd+18)=p.w; *(s32*)(hd+22)=-h; *(u16*)(hd+26)=1; *(u16*)(hd+28)=32; std::vector<u32> o((size_t)p.w*h); for(int y=0;y<h;y++) for(int x=0;x<p.w;x++){ u32 c=p.px[(y/2)*p.w+x]; o[(size_t)y*p.w+x]=(c&0xff00)|(c>>16&255)|(c&255)<<16; } fwrite(hd,1,54,f); fwrite(o.data(),4,o.size(),f); fclose(f); }
 static FILE* pcm; static void on_spu(s64 t){ s16 b[128]; { Prof pf(P_SPU); spu2_run(64,b); } if(pcm) fwrite(b,4,64,pcm); if(!headless) audio_push(b,64); ev_time[EV_SPU]=t+64*SPU_CYC; }
 static void stats(){ if(flog.empty()) return; FILE* f=fopen("frametimes.csv","w"); fprintf(f,"work_ms,interval_ms,audio_fill\n"); for(auto& l:flog) fprintf(f,"%.3f,%.3f,%d\n",l.work,l.gap,l.fill); fclose(f); }
-void host_vsync(){ static const int every=getenv("PR2_SHOT")?atoi(getenv("PR2_SHOT")):0; static const u64 from=getenv("PR2_SHOT_FROM")?strtoull(getenv("PR2_SHOT_FROM"),nullptr,10):0; gs_dump_flush(); gs_own_flush(); if(every&&g_field>=from&&g_field%every==0) shot(); if(g_field%60==0) VLOG(1,"field %llu\n%s",g_field,g_verbose>1?dump_threads().c_str():""); if(g_field%300==0) VLOG(1,"gs prims %llu pixels %llu uploads %llu\n",gs_stats.prims,gs_stats.pixels,gs_stats.uploads);
+void host_vsync(){ static const int every=getenv("PR2_SHOT")?atoi(getenv("PR2_SHOT")):0; static const u64 from=getenv("PR2_SHOT_FROM")?strtoull(getenv("PR2_SHOT_FROM"),nullptr,10):0; gs_dump_flush(); gs_own_flush(); gs_vram_dump(); if(every&&g_field>=from&&g_field%every==0) shot(); if(g_field%60==0) VLOG(1,"field %llu\n%s",g_field,g_verbose>1?dump_threads().c_str():""); if(g_field%300==0) VLOG(1,"gs prims %llu pixels %llu uploads %llu\n",gs_stats.prims,gs_stats.pixels,gs_stats.uploads);
   prof_field(); if(!headless){ gs_picture(pic[pw]); { std::lock_guard<std::mutex> g(pm); std::swap(pw,pn); if(pw<0){ pw=0; while(pw==pn||pw==pr_) pw++; } } SetEvent(pev); pace(); while(paused&&!quitting){ Sleep(10); next_t=0; work_t0=qnow(); } if(quitting) quit(0); } pad_vblank(); if(maxf&&g_field>=maxf) quit(0); }
 void quit(int c){ if(pcm) fclose(pcm); stats(); if(!headless){ if(flog.capacity()) logmsg("presented %u, late %u, underruns %u\n",presented.load(),late,audio_underruns.load()); PostMessageW(wnd,WM_APP,0,0); audio_stop(); } fflush(stdout); TerminateProcess(GetCurrentProcess(),(UINT)c); __builtin_unreachable(); }
 // ---- window

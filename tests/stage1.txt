@@ -1,0 +1,12 @@
+# title -> world map -> walk to stage 1 -> enter
+900 904 start
+1060 1064 start
+1220 1224 start
+1380 1384 start
+1540 1544 start
+1700 1704 start
+2760 2764 right
+2860 2864 circle
+2960 2964 cross
+3060 3064 start
+3160 3164 cross

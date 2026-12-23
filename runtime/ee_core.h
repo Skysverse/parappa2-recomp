@@ -8,7 +8,7 @@ constexpr s64 EE_HZ=294912000*EE_BOOST;
 constexpr s64 SPU_CYC=6144*EE_BOOST;                   // EE cycles per 48 kHz sample
 constexpr s64 VBL_NUM=EE_HZ*1001, VBL_DEN=60000;       // cycles per field = VBL_NUM/VBL_DEN (59.94 Hz)
 constexpr int LINES=262;                               // scanlines per field used by the H-blank counters
-enum Ev { EV_VBL_START, EV_VBL_END, EV_ALARM, EV_IOP, EV_SPU, EV_DMA0, EV_DMA_LAST=EV_DMA0+9, EV_SIF, EV_IPU, EV_COUNT };
+enum Ev { EV_VBL_START, EV_VBL_END, EV_ALARM, EV_IOP, EV_SPU, EV_DMA0, EV_DMA_LAST=EV_DMA0+9, EV_SIF, EV_IPU, EV_KICK, EV_VIF1, EV_COUNT };
 extern s64 ev_time[EV_COUNT];
 typedef void (*EvFn)(s64 when);
 extern EvFn ev_fn[EV_COUNT];

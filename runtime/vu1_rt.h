@@ -1,8 +1,8 @@
 #pragma once
 // Support for the recompiled VU1 program: architectural state, and flag/Q/P pipelines on a cycle counter.
 #include "vu_ops.h"
-extern u8 vu1_mem[0x4000+64]; extern u32 vu1_top,vu1_itop; void vu1_xgkick(u32);
-struct VU1State { __m128 vf[32],acc; u16 vi[16]; float q,p,i; u32 r,clip,mac,st,pc; }; extern VU1State vu1s;
+extern u8 vu1_mem[0x4000+64]; extern u32 vu1_top,vu1_itop; void vu1_xgkick(u32 addr,u32 cycle);
+struct VU1State { __m128 vf[32],acc; u16 vi[16]; float q,p,i; u32 r,clip,mac,st,pc,cycles; }; extern VU1State vu1s;
 struct Pipe { u32 v[4]; u32 t[4]; int n; u32 cur; };
 INL void ppush(Pipe& p,u32 v,u32 cy){ int k=p.n++&3; p.v[k]=v; p.t[k]=cy+4; }
 INL u32 pread(const Pipe& p,u32 cy){ for(int k=1;k<=4;k++){ int i=(p.n-k)&3; if(p.n>=k&&p.t[i]<=cy) return p.v[i]; } return p.cur; }
@@ -21,8 +21,8 @@ INL void ISW(u32 a,int m,u16 v){ u32 x=v; for(int l=0;l<4;l++) if(m>>l&1) memcpy
 #define VIS(n) vu1s.vi[n]=vi##n;
 #define E32(M) M(1) M(2) M(3) M(4) M(5) M(6) M(7) M(8) M(9) M(10) M(11) M(12) M(13) M(14) M(15) M(16) M(17) M(18) M(19) M(20) M(21) M(22) M(23) M(24) M(25) M(26) M(27) M(28) M(29) M(30) M(31)
 #define E16(M) M(1) M(2) M(3) M(4) M(5) M(6) M(7) M(8) M(9) M(10) M(11) M(12) M(13) M(14) M(15)
-#define VU1_ENTER() const __m128 vf0=_mm_setr_ps(0,0,0,1); const u16 vi0=0; (void)vi0; E32(VFL) E16(VIL) __m128 acc=vu1s.acc; float q=vu1s.q,p=vu1s.p,qn=q,pn=p,I=vu1s.i; u32 qt=0,pt=0,cy=0,r=vu1s.r,st=vu1s.st; Pipe mp={},cp={}; mp.cur=vu1s.mac; cp.cur=vu1s.clip; u32 clipnow=vu1s.clip; int kick=-1
-#define VU1_LEAVE() E32(VFS) E16(VIS) vu1s.acc=acc; vu1s.q=qn; vu1s.p=pn; vu1s.i=I; vu1s.r=r; vu1s.st=st; vu1s.mac=pspill(mp); vu1s.clip=clipnow; vu1s.pc=pc; if(kick>=0) vu1_xgkick((u32)kick)
+#define VU1_ENTER() const __m128 vf0=_mm_setr_ps(0,0,0,1); const u16 vi0=0; (void)vi0; E32(VFL) E16(VIL) __m128 acc=vu1s.acc; float q=vu1s.q,p=vu1s.p,qn=q,pn=p,I=vu1s.i; u32 qt=0,pt=0,cy=0,r=vu1s.r,st=vu1s.st; Pipe mp={},cp={}; mp.cur=vu1s.mac; cp.cur=vu1s.clip; u32 clipnow=vu1s.clip; int kick=-1; u32 kickcy=0
+#define VU1_LEAVE() E32(VFS) E16(VIS) vu1s.acc=acc; vu1s.q=qn; vu1s.p=pn; vu1s.i=I; vu1s.r=r; vu1s.st=st; vu1s.mac=pspill(mp); vu1s.clip=clipnow; vu1s.pc=pc; vu1s.cycles=cy; if(kick>=0) vu1_xgkick((u32)kick,kickcy)
 #define RQ() (cy>=qt?(q=qn):q)
 #define RP() (cy>=pt?(p=pn):p)
 #define SETQ(v,l) do{ if(cy<qt) cy=qt; q=qn; qn=(v); qt=cy+(l); }while(0)
@@ -37,5 +37,5 @@ extern int dbg_vu; // debug switch, see PR2_DBG
 #define RCLIP() (UNLIKELY(dbg_vu&2)?0u:pread(cp,cy))
 // XGKICK starts its transfer a little after the instruction, and programs rely on that to finish the packet in the next
 // instruction. A pending kick is sent at the next kick or when the program ends.
-#define KICK(a) do{ if(kick>=0) vu1_xgkick((u32)kick); kick=(a); }while(0)
+#define KICK(a) do{ if(kick>=0) vu1_xgkick((u32)kick,kickcy); kick=(a); kickcy=cy; }while(0)
 #define RNEXT() do{ u32 x=((r>>4)&1)^((r>>22)&1); r=0x3f800000u|(((r<<1)^x)&0x7fffffu); }while(0)
