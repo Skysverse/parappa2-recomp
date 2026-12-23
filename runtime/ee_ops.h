@@ -49,7 +49,7 @@ INL void w128(EE* c,u32 a,__m128i v){ a&=~15u; if(UNLIKELY(is_io(a))){ io_w128(c
 void ee_event(EE*);                       // timers, DMA completion, interrupts, thread preemption
 EEFunc ee_lookup(EE*,u32 target,u32 from);
 [[noreturn]] void ee_trap(EE*,u32 pc,const char* what);
-void ee_syscall(EE*,u32 pc);
+void ee_syscall(EE*,u32 pc); void ee_trace_printf(EE*);
 u32 ee_mfc0(EE*,u32); void ee_mtc0(EE*,u32,u32); void ee_ei(EE*); void ee_di(EE*); bool ee_cpcond0(EE*);
 #define ENTER(c) do{ if(UNLIKELY(c->cyc<0)) ee_event(c); (void)entry; }while(0)
 #define BACK(c) do{ if(UNLIKELY(c->cyc<0)) ee_event(c); }while(0)

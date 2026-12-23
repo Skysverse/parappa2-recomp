@@ -224,6 +224,8 @@ def cond(i):
             'bltz': f'S64({rs})<0', 'bgez': f'S64({rs})>=0', 'bltzal': f'S64({rs})<0', 'bgezal': f'S64({rs})>=0',
             'bc1f': '!(c->fcr31&0x800000)', 'bc1t': '(c->fcr31&0x800000)!=0', 'bc0f': '!ee_cpcond0(c)', 'bc0t': 'ee_cpcond0(c)'}[n]
 
+# Entry points that report to the runtime's log when tracing is on; they never change behaviour.
+TRACE = {0x17db60: 'ee_trace_printf'}
 CTRL = BR | BRL | {'j', 'jal', 'jr', 'jalr'}
 def gen(fi):
     s = S[fi]; e = S[fi + 1] if fi + 1 < len(S) else E
@@ -232,6 +234,7 @@ def gen(fi):
     if ent:
         o.append('switch(entry){' + ''.join(f'case 0x{a:x}:goto L_{a:x};' for a in sorted(ent)) + 'default:break;}')
     o.append('ENTER(c);')
+    if s in TRACE: o.append(f'if(UNLIKELY(g_verbose)) {TRACE[s]}(c);')
     def goto(t, a):
         if s <= t < e and not (t == s and t not in lab):
             return (f'BACK(c);' if t <= a else '') + f'goto L_{t:x};'

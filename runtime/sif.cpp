@@ -26,7 +26,7 @@ struct Server{ RpcFn fn; std::function<void(u32,u32,u32)> iop; u32 buf; }; stati
 void rpc_native(u32 id,RpcFn f){ servers[id]={std::move(f),nullptr,nbuf}; nbuf+=0x1000; }
 void rpc_iop(u32 id,u32,u32 buf,std::function<void(u32,u32,u32)> d){ servers[id]={nullptr,std::move(d),buf}; }
 struct Call{ u32 pkt,client,recv,rsize,mode; }; static std::map<u32,Call> calls; static u32 calln=1;
-static void finish(const Call& c){ u32 p[16]={}; p[5]=c.pkt; p[7]=c.client; p[8]=0x8000000a; if(c.mode) sif_send_cmd(0x80000008,p,64); }
+static void finish(const Call& c){ u32 p[16]={}; p[5]=c.pkt; p[7]=c.client; p[8]=0x8000000a; if(c.mode) sif_send_cmd(0x80000008,p,64); else { u32* q=(u32*)eep(c.pkt&0x1ffffff); q[4]=0; q[6]=0; } }   // no reply wanted: the IOP releases the caller's packet by DMA
 void rpc_iop_reply(u32 rec,u32 src){ auto it=calls.find(rec); if(it==calls.end()) fatal("reply to an unknown RPC call"); Call c=it->second; calls.erase(it); if(c.rsize&&src) memcpy(eep(c.recv&0x1ffffff),iop_ram+(src&(IOP_RAM-1)),c.rsize); finish(c); }
 static void on_cmd(const u32* p){ u32 cid=p[2]; VLOG(2,"sif cmd %08x\n",cid);
   switch(cid){
@@ -89,7 +89,15 @@ static s64 mc_rpc(u32 f,const u8* in,u32,u8* out,u32){ const u32* a=(const u32*)
 // ---- service table
 static const u32* W(const u8* p){ return (const u32*)p; }
 void sif_init(){ ev_fn[EV_SIF]=on_jobs;
-  rpc_native(0x80000001,[](u32 f,const u8* in,u32,u8* o,u32)->s64{ if(f==0xff){ memcpy(o,"2420",4); return 5000; } fatal("file service call %x ('%.64s') is not implemented",f,(const char*)in+0x14); });
+  // File service: the call itself only acknowledges; the result follows as command 0x80000011 after a result block is written to EE memory.
+  rpc_native(0x80000001,[](u32 f,const u8* in,u32,u8* o,u32)->s64{ static u32 blk; struct Fd{ bool used; std::vector<u8> mem; u32 lsn,size,pos; }; static Fd fd[16]; const u32* a=(const u32*)in; s32 r=-1;
+    if(f==0xff){ blk=a[0]&0x1ffffff; memcpy(o,"2420",4); return 5000; } auto FP=[&]()->Fd*{ return a[3]<16&&fd[a[3]].used?&fd[a[3]]:nullptr; }; s64 cost=20000;
+    switch(f){ case 0: { std::string n=(const char*)in+0x14; int k=0; while(k<16&&fd[k].used) k++; if(k==16) break; Fd q{true,{},0,0,0}; if(n=="rom0:ROMVER"){ const char* v="0160AC20011004\n"; q.mem.assign(v,v+15); q.size=15; r=k; } else if(n.rfind("cdrom0:",0)==0&&disc_find(n,q.lsn,q.size)) r=k; else r=-2; VLOG(1,"open %s -> %d\n",n.c_str(),r); if(r>=0) fd[k]=q; break; }
+      case 1: if(Fd* q=FP()){ q->mem.clear(); q->used=false; r=0; } else r=-9; break;
+      case 2: { Fd* q=FP(); if(!q){ r=-9; break; } u32 n=std::min(a[5],q->size-q->pos); u8* d=eep(a[4]&0x1ffffff); if(!q->mem.empty()) memcpy(d,q->mem.data()+q->pos,n); else if(n){ u32 s0=q->pos/2048,s1=(q->pos+n+2047)/2048; std::vector<u8> t((size_t)(s1-s0)*2048); disc_read(q->lsn+s0,s1-s0,t.data()); memcpy(d,t.data()+q->pos%2048,n); cost=cd_time(s1-s0); } q->pos+=n; r=(s32)n; break; }
+      case 4: { Fd* q=FP(); if(!q){ r=-9; break; } s64 b=a[5]==0?0:a[5]==1?q->pos:q->size; q->pos=(u32)std::clamp<s64>(b+(s32)a[4],0,q->size); r=(s32)q->pos; break; }
+      default: fatal("file service call %x ('%.64s') is not implemented",f,(const char*)in+0x14); }
+    u32 id=a[0],dst=a[1],sz=a[2]; sif_after(cost+3000,[=]{ u32* e=(u32*)eep(blk); memset(e,0,0xa4); e[0]=id; e[1]=f; e[2]=dst; e[3]=sz; e[4]=(u32)r; u32 p[8]={}; sif_send_cmd(0x80000011,p,32); }); *(u32*)o=1; return 3000; });
   rpc_native(0x80000003,[](u32 f,const u8*,u32,u8* o,u32)->s64{ static u32 top=0x1a0000; if(f==1) fatal("IOP heap allocation requested"); (void)top; *(u32*)o=0; return 5000; });
   rpc_native(0x80000006,[](u32 f,const u8* in,u32,u8* o,u32)->s64{ if(f==0xff){ memcpy(o,"2420",4); return 5000; } if(f!=0) fatal("module loader call %x",f); std::string n=(const char*)in+8; logmsg("[IOP] load %s\n",n.c_str()); static int id=20; W(in); ((s32*)o)[0]=iop_load_module(n)?id++:-203; ((s32*)o)[1]=0; return EE_HZ/100; });
   rpc_native(0x80000100,pad_rpc); rpc_native(0x80000101,pad_rpc); rpc_native(0x80000400,mc_rpc);

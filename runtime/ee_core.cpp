@@ -91,10 +91,10 @@ static void schedule(){
     run_events(); if(g_ie||true) if(irq_pending()) deliver(); } }
 static void preempt(){ if(g_inirq||!g_resched) return; int n=best(); if(n<0){ g_resched=false; return; } Thread* t=g_tid>=0?th[g_tid]:nullptr;
   if(t&&t->st==T_RUN){ if(th[n]->pri>=t->pri){ g_resched=false; return; } t->st=T_READY; rq[t->pri].push_front(t->id); } schedule(); }
-void ee_event(EE* c){ run_events(); if(g_ie&&!g_inirq&&irq_pending()) deliver(); rearm(); if(g_ie) preempt(); rearm(); }
+void ee_watch(const char*); void ee_event(EE* c){ ee_watch("event"); run_events(); if(g_ie&&!g_inirq&&irq_pending()) deliver(); rearm(); if(g_ie) preempt(); rearm(); }
 static void WINAPI thread_main(void* p){ reap(); Thread* t=(Thread*)p; _mm_setcsr(0xffc0); EE* c=&t->ctx; ee_lookup(c,t->entry,0)(c,t->entry);
   t->st=T_DORMANT; g_dead.push_back(t->fiber); t->fiber=nullptr; if(t->del){ t->st=T_FREE; } g_tid=-1; schedule(); fatal("dead thread resumed"); }
-static void start(Thread* t,u32 arg){ t->arg=arg; t->pri=t->ipri; t->wake=0; EE* c=&t->ctx; s32 cy=c->cyc; memset(c,0,sizeof *c); c->cyc=cy; c->fcr31=0x01000001; U64(4)=(s64)(s32)arg; U64(28)=(s64)(s32)t->gp; U64(29)=(s64)(s32)((t->stack+t->size-0x2a0)&~15u);
+static void start(Thread* t,u32 arg){ t->arg=arg; t->pri=t->ipri; t->wake=0; EE* c=&t->ctx; s32 cy=c->cyc; memset(c,0,sizeof *c); c->cyc=cy; c->fcr31=0x01000001; U64(4)=(s64)(s32)arg; U64(28)=(s64)(s32)t->gp; U64(29)=(s64)(s32)((t->stack+t->size-0x20)&~15u);   // the kernel pops its 0x2a0-byte save frame before the thread runs
   t->fiber=CreateFiberEx(0x10000,0x100000,FIBER_FLAG_FLOAT_SWITCH,thread_main,t); if(!t->fiber) fatal("CreateFiber failed"); ready(t); }
 static void unwait(Thread* t){ if(t->st==T_SEMA){ auto& q=se[t->sema].wait; q.erase(std::remove(q.begin(),q.end(),t->id),q.end()); t->sema=-1; } if(t->st==T_READY) unready(t); }
 static void end_self(bool del){ Thread* t=th[g_tid]; g_dead.push_back(t->fiber); t->fiber=nullptr; t->st=del?T_FREE:T_DORMANT; g_tid=-1; schedule(); fatal("ended thread resumed"); }
@@ -116,7 +116,8 @@ u32 vu0_cfc(EE* c,u32 r){ if(r<16) return c->vi[r]; switch(r){ case 16: return c
 void vu0_ctc(EE* c,u32 r,u32 v){ if(r==0) return; if(r<16){ c->vi[r]=(u16)v; return; } switch(r){ case 16: c->vstatus=(c->vstatus&0x3f)|(v&0xfc0); break; case 18: c->vclip=v&0xffffff; break; case 20: c->vr=0x3f800000|(v&0x7fffff); break; case 21: c->vI=vu_f(v); break; case 22: c->vq=vu_f(v); break; case 28: c->vfbrst=v&0xc0c; break; } }
 
 static u32 g_heap_end; static u32 g_osd=0; static u64 g_imr=0xff00; void gs_setcrt(int i,int m,int f);
-void ee_syscall(EE* c,u32 pc){
+void ee_watch(const char*);
+void ee_syscall(EE* c,u32 pc){ ee_watch("syscall");
   s32 n=S32(3); bool in=n<0; if(in) n=-n; u32 a0=U32(4),a1=U32(5),a2=U32(6),a3=U32(7),t0=U32(8); s64 r=0; auto RET=[&](s64 v){ U64(2)=(u64)v; };
   VLOG(3,"syscall %d%s (%x,%x,%x,%x) ra %08x t%d\n",n,in?"i":"",a0,a1,a2,a3,U32(31),g_tid);
   switch(n){
@@ -139,7 +140,7 @@ void ee_syscall(EE* c,u32 pc){
   case 41: case 42: { if(a0>=256||!th[a0]||th[a0]->st==T_FREE) return RET(-1); Thread* t=th[a0]; r=t->pri; if(t->st==T_READY){ unready(t); t->pri=a1; ready(t); } else { t->pri=a1; if(t->st==T_RUN){ int b=best(); if(b>=0&&th[b]->pri<t->pri) g_resched=true; } } RET(r); break; }
   case 43: case 44: { auto& q=rq[a0&127]; Thread* t=g_tid>=0?th[g_tid]:nullptr; if(t&&!g_inirq&&t->pri==(int)a0&&!q.empty()){ RET(a0); t->st=T_READY; q.push_back(t->id); schedule(); rearm(); return; } if(q.size()>1){ q.push_back(q.front()); q.pop_front(); } return RET(a0); }
   case 45: case 46: { if(a0>=256||!th[a0]) return RET(-1); Thread* t=th[a0]; if(t->st!=T_SLEEP&&t->st!=T_SEMA) return RET(-1); unwait(t); t->ctx.r[2].d[0]=(u64)-1; ready(t); RET(a0); break; }
-  case 47: return RET(g_tid);
+  case 47: return RET(g_tid>=0&&th[g_tid]->st==T_RUN?g_tid:0);
   case 48: case 49: { int id=a0?(int)a0:g_tid; if(id<0||id>255||!th[id]) return RET(-1); Thread* t=th[id]; int st=t->st==T_RUN?1:t->st==T_READY?2:(t->st==T_SLEEP||t->st==T_SEMA)?4:t->st==T_DORMANT?16:0; if(t->susp) st|=8;
       if(a1){ u32* p=(u32*)eep(a1); p[0]=st; p[1]=t->entry; p[2]=t->stack; p[3]=t->size; p[4]=t->gp; p[5]=t->ipri; p[6]=t->pri; p[9]=t->st==T_SLEEP?1:t->st==T_SEMA?2:0; p[10]=t->sema; p[11]=t->wake; } return RET(st); }
   case 50: { Thread* t=th[g_tid]; RET(g_tid); if(t->wake>0){ t->wake--; return; } t->st=T_SLEEP; schedule(); rearm(); return; }
@@ -186,3 +187,9 @@ void kernel_boot(u32 entry){
   g_cur=&g_idlectx; g_next=0; g_cur->cyc=0; ev_time[EV_VBL_START]=vbl_time(1); ev_time[EV_SPU]=64*6144;
   Thread* t=th[1]=(Thread*)_aligned_malloc(sizeof(Thread),16); new(t) Thread; t->id=1; t->entry=entry; t->ipri=0; t->stack=0x1f00000; t->size=0x8000; t->gp=0;
   start(t,0); schedule(); }
+// The game's own debug output: arguments follow the EE convention (a1-a3, t0-t3, then the stack).
+void ee_trace_printf(EE* c){ std::string o; const char* f=(const char*)eep(U32(4)&0x1ffffff); int k=5; auto arg=[&]{ u64 v=k<12?U64(k):*(u64*)eep(U32(29)+(k-12)*8); k++; return v; };
+  while(*f){ if(*f!='%'){ o+=*f++; continue; } std::string s="%"; f++; while(*f&&!isalpha((u8)*f)&&*f!='%') s+=*f++; while(*f=='l'||*f=='h') f++; char t=*f?*f++:0; char b[300]; if(t=='%') o+='%'; else if(t=='s'){ s+=t; snprintf(b,300,s.c_str(),(char*)eep((u32)arg()&0x1ffffff)); o+=b; } else if(strchr("feg",t)){ s+=t; double v; u64 q=arg(); memcpy(&v,&q,8); snprintf(b,300,s.c_str(),v); o+=b; } else { s+=t; snprintf(b,300,s.c_str(),(u32)arg()); o+=b; } }
+  while(!o.empty()&&(o.back()=='\n'||o.back()=='\r')) o.pop_back(); if(!o.empty()) logmsg("[game] %s\n",o.c_str()); }
+// Debug aid: report when a guest word changes. PR2_WATCH=hexaddr
+void ee_watch(const char* where){ static u32 a=[]{ const char* e=getenv("PR2_WATCH"); return e?(u32)strtoul(e,nullptr,16):0u; }(); static u32 old; if(!a) return; u32 v=*(u32*)eep(a); if(v!=old){ logmsg("[watch] %08x: %08x -> %08x at %s, field %llu, thread %d ra %08x sp %08x\n",a,old,v,where,g_field,g_tid,g_cur?g_cur->r[31].w[0]:0,g_cur?g_cur->r[29].w[0]:0); old=v; } }
