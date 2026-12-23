@@ -1,0 +1,158 @@
+900 904 start
+1060 1064 start
+1220 1224 start
+1380 1384 start
+1540 1544 start
+1700 1704 start
+1780 1784 start
+1860 1864 start
+2800 2804 cross
+2960 2964 cross
+3120 3124 cross
+3280 3284 cross
+3440 3444 cross
+4000 4004 right
+4200 4204 cross
+4340 4344 right
+4480 4484 cross
+4540 4544 p2: cross
+4640 4644 cross
+4700 4704 p2: cross
+4800 4804 cross
+4860 4864 p2: cross
+4960 4964 cross
+5020 5024 p2: cross
+6000 6003 p2: triangle
+6045 6048 p2: triangle
+6090 6093 p2: triangle
+6135 6138 p2: triangle
+6180 6183 p2: triangle
+6225 6228 p2: triangle
+6270 6273 p2: triangle
+6315 6318 p2: triangle
+6360 6363 p2: triangle
+6405 6408 p2: triangle
+6450 6453 p2: triangle
+6495 6498 p2: triangle
+6540 6543 p2: triangle
+6585 6588 p2: triangle
+6630 6633 p2: triangle
+6675 6678 p2: triangle
+6720 6723 p2: triangle
+6765 6768 p2: triangle
+6810 6813 p2: triangle
+6855 6858 p2: triangle
+6900 6903 p2: triangle
+6945 6948 p2: triangle
+6990 6993 p2: triangle
+7035 7038 p2: triangle
+7080 7083 p2: triangle
+7125 7128 p2: triangle
+7170 7173 p2: triangle
+7215 7218 p2: triangle
+7260 7263 p2: triangle
+7305 7308 p2: triangle
+7350 7353 p2: triangle
+7395 7398 p2: triangle
+7440 7443 p2: triangle
+7485 7488 p2: triangle
+7530 7533 p2: triangle
+7575 7578 p2: triangle
+7620 7623 p2: triangle
+7665 7668 p2: triangle
+7710 7713 p2: triangle
+7755 7758 p2: triangle
+7800 7803 p2: triangle
+7845 7848 p2: triangle
+7890 7893 p2: triangle
+7935 7938 p2: triangle
+7980 7983 p2: triangle
+8025 8028 p2: triangle
+8070 8073 p2: triangle
+8115 8118 p2: triangle
+8160 8163 p2: triangle
+8205 8208 p2: triangle
+8250 8253 p2: triangle
+8295 8298 p2: triangle
+8340 8343 p2: triangle
+8385 8388 p2: triangle
+8430 8433 p2: triangle
+8475 8478 p2: triangle
+8520 8523 p2: triangle
+8565 8568 p2: triangle
+8610 8613 p2: triangle
+8655 8658 p2: triangle
+8700 8703 p2: triangle
+8745 8748 p2: triangle
+8790 8793 p2: triangle
+8835 8838 p2: triangle
+8880 8883 p2: triangle
+8925 8928 p2: triangle
+8970 8973 p2: triangle
+9015 9018 p2: triangle
+9060 9063 p2: triangle
+9105 9108 p2: triangle
+9150 9153 p2: triangle
+9195 9198 p2: triangle
+9240 9243 p2: triangle
+9285 9288 p2: triangle
+9330 9333 p2: triangle
+9375 9378 p2: triangle
+9420 9423 p2: triangle
+9465 9468 p2: triangle
+9510 9513 p2: triangle
+9555 9558 p2: triangle
+9600 9603 p2: triangle
+9645 9648 p2: triangle
+9690 9693 p2: triangle
+9735 9738 p2: triangle
+9780 9783 p2: triangle
+9825 9828 p2: triangle
+9870 9873 p2: triangle
+9915 9918 p2: triangle
+9960 9963 p2: triangle
+10005 10008 p2: triangle
+10050 10053 p2: triangle
+10095 10098 p2: triangle
+10140 10143 p2: triangle
+10185 10188 p2: triangle
+10230 10233 p2: triangle
+10275 10278 p2: triangle
+10320 10323 p2: triangle
+10365 10368 p2: triangle
+10410 10413 p2: triangle
+10455 10458 p2: triangle
+10500 10503 p2: triangle
+10545 10548 p2: triangle
+10590 10593 p2: triangle
+10635 10638 p2: triangle
+10680 10683 p2: triangle
+10725 10728 p2: triangle
+10770 10773 p2: triangle
+10815 10818 p2: triangle
+10860 10863 p2: triangle
+10905 10908 p2: triangle
+10950 10953 p2: triangle
+10995 10998 p2: triangle
+11040 11043 p2: triangle
+11085 11088 p2: triangle
+11130 11133 p2: triangle
+11175 11178 p2: triangle
+11220 11223 p2: triangle
+11265 11268 p2: triangle
+11310 11313 p2: triangle
+11355 11358 p2: triangle
+11400 11403 p2: triangle
+11445 11448 p2: triangle
+11490 11493 p2: triangle
+11535 11538 p2: triangle
+11580 11583 p2: triangle
+11625 11628 p2: triangle
+11670 11673 p2: triangle
+11715 11718 p2: triangle
+11760 11763 p2: triangle
+11805 11808 p2: triangle
+11850 11853 p2: triangle
+11895 11898 p2: triangle
+11940 11943 p2: triangle
+11985 11988 p2: triangle

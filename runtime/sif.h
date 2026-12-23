@@ -14,5 +14,5 @@ void sif_send_cmd(u32 cid,const void* pkt,u32 size);
 bool disc_open(const std::string& iso); bool disc_find(std::string name,u32& lsn,u32& size); void disc_read(u32 lsn,u32 n,void* dst); std::vector<u8> disc_file(const std::string& name);
 extern std::string g_savedir;
 bool iop_load_module(const std::string& path); void iop_reset();
-struct PadState { u16 buttons; u8 rx,ry,lx,ly; bool connected; u8 press[12]; }; void pad_poll(int port,PadState& s);   // buttons: 1 = pressed
+struct PadState { u16 buttons; u8 rx,ry,lx,ly; bool connected; u8 press[12]; }; void pad_poll(int port,PadState& s); void pad_rumble(int port,u8 small_motor,u8 big_motor);   // buttons: 1 = pressed
 void pad_vblank();

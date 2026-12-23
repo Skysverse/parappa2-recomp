@@ -54,7 +54,9 @@ static s64 cd_time(u32 sectors){ return EE_HZ/1000+(s64)sectors*2048*EE_HZ/60000
 
 // ---- controllers: two 128-byte frames, written alternately with a rising frame counter
 static struct { u32 buf; bool open; u32 frame; u8 req; } pads[2];
-void pad_vblank(){ for(int p=0;p<2;p++) if(pads[p].open){ PadState s={}; pad_poll(p,s); u32 f=++pads[p].frame; u8* b=eep((pads[p].buf&0x1ffffff)+(f&1)*0x80); memset(b,0,0x80); *(u32*)(b+0x58)=f;
+// Motor values arrive as two 32-byte records written alternately, each starting with a rising counter.
+void pad_vblank(){ for(int p=0;p<2;p++) if(pads[p].open){ const u8* a=iop_ram+0x1f0000+p*64; const u8* v=*(const u32*)a>*(const u32*)(a+32)?a:a+32; if(*(const u32*)(v+4)) pad_rumble(p,v[12],v[13]);
+    PadState s={}; pad_poll(p,s); u32 f=++pads[p].frame; u8* b=eep((pads[p].buf&0x1ffffff)+(f&1)*0x80); memset(b,0,0x80); *(u32*)(b+0x58)=f;
     if(!s.connected){ b[0x70]=0; b[0x71]=0; memset(b,0xff,32); continue; } b[0]=0; b[1]=0x79; u16 n=(u16)~s.buttons; b[2]=(u8)n; b[3]=(u8)(n>>8); b[4]=s.rx; b[5]=s.ry; b[6]=s.lx; b[7]=s.ly; memcpy(b+8,s.press,12);
     *(u32*)(b+0x60)=32; b[0x64]=3; b[0x65]=0x79; b[0x66]=3; b[0x68]=2; b[0x69]=1; b[0x6a]=2; *(u16*)(b+0x50)=4; *(u16*)(b+0x52)=7; static const u8 act[8]={1,2,0,10,1,1,1,20}; memcpy(b+0x30,act,8); b[0x70]=6; b[0x71]=0; b[0x72]=1; b[0x79]=0xff; b[0x7a]=0xff; b[0x7b]=3; b[0x7c]=0; } }
 static s64 pad_rpc(u32,const u8* in,u32 n,u8* out,u32 on){ const u32* a=(const u32*)in; u32* r=(u32*)out; memcpy(out,in,std::min(n,on)); switch(a[0]){ case 1: if(a[1]<2&&a[2]==0){ pads[a[1]]={a[4],true,0,0}; r[3]=1; } else r[3]=0; r[5]=0x1f0000+a[1]*64; break; case 0xe: if(a[1]<2) pads[a[1]].open=false; r[3]=1; break; case 6: case 8: r[5]=1; break; case 0xa: r[4]=1; break; case 0xb: r[7]=1; break; case 0xc: r[3]=2; break; case 0xd: r[3]=1; break; case 0xf: case 0x10: r[3]=1; break; case 0x12: r[3]=0x040a; break; case 0x14: r[2]=1; break; default: fatal("pad service call %x",a[0]); } return 20000; }
