@@ -1,5 +1,6 @@
 // EE hardware: register file, DMA controller (chains, MFIFO, stall control), VIF1, GIF tag parsing, timers.
 #include "hw.h"
+#include "prof.h"
 #include <vector>
 #include <algorithm>
 DmaCh dch[10]; u32 d_ctrl,d_pcr,d_sqwc,d_rbor,d_rbsr,d_stadr,d_enable=0x1201;
@@ -93,7 +94,7 @@ static void packed(u32 r,const u8* q){ u64 a,b; memcpy(&a,q,8); memcpy(&b,q+8,8)
     case 4: { u64 v=(a&0xffff)|((a>>32&0xffff)<<16)|((b>>4&0xffffff)<<32)|((b>>36&0xffull)<<56); gs_write((b>>47&1)?0xc:4,v); break; }
     case 5: { u64 v=(a&0xffff)|((a>>32&0xffff)<<16)|((b&0xffffffffull)<<32); gs_write((b>>47&1)?0xd:5,v); break; }
     case 0xa: gs_write(0xa,(b>>36&0xffull)<<56); break; case 0xe: gs_write((u32)b&0xff,a); break; case 0xf: break; default: gs_write(r,a); } }
-void gif_feed(int path,const u8* p,u32 n,bool* eop){ GifPath& g=gp[path];
+void gif_feed(int path,const u8* p,u32 n,bool* eop){ Prof pf(P_GS); GifPath& g=gp[path];
   while(n){
     if(!g.active){ memcpy(&g.tag0,p,16); p+=16; n--; g.left=(u32)g.tag0&0x7fff; g.nreg=(u32)(g.tag0>>60); if(!g.nreg) g.nreg=16; g.reg=0; u32 flg=(u32)(g.tag0>>58&3); g.active=true; if(g.left&&flg==0) gif_mode_q[0]=0x3f800000;
       if(g.left&&(g.tag0>>46&1)&&flg==0) gs_write(0,g.tag0>>47&0x7ff);
