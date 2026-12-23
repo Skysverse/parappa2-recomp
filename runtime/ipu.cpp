@@ -27,8 +27,10 @@ static const u8 zz[64]={0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,4
 static const u8 alt[64]={0,8,16,24,1,9,2,10,17,25,32,40,48,56,57,49,41,33,26,18,3,11,4,12,19,27,34,42,50,58,35,43,51,59,20,28,5,13,6,14,21,29,36,44,52,60,37,45,53,61,22,30,7,15,23,31,38,46,54,62,39,47,55,63};
 static const u8 nlq[32]={0,1,2,3,4,5,6,7,8,10,12,14,16,18,20,22,24,28,32,36,40,44,48,52,56,64,72,80,88,96,104,112};
 // ---- input
-static bool more(){ size_t n=in.size(); ipu_dma_try(); return in.size()>n; }
-static u32 peek(int n){ if(!n) return 0; while(in.size()*128<bp+(u32)n) if(!more()) throw Under{}; u64 v=0; u32 p=bp; for(int k=0;k<5;k++){ u32 by=(p>>3)+k; v=v<<8|(by/16<in.size()?in[by/16].b[by&15]:0); } return (u32)(v>>(40-(p&7)-n))&(n==32?0xffffffffu:(1u<<n)-1); }
+static size_t need_hold=0;                                                           // a step that ran dry keeps what it has and asks for the rest
+static size_t want=0;                                                                // quadwords one step needs at once; the real FIFO never holds more than 10, and the game rewinds by its fill level
+static bool more(size_t need){ size_t n=in.size(); want=need; ipu_dma_try(); want=0; return in.size()>n; }
+static u32 peek(int n){ if(!n) return 0; while(in.size()*128<bp+(u32)n) if(!more((bp+(u32)n+127)/128)) throw Under{}; u64 v=0; u32 p=bp; for(int k=0;k<5;k++){ u32 by=(p>>3)+k; v=v<<8|(by/16<in.size()?in[by/16].b[by&15]:0); } return (u32)(v>>(40-(p&7)-n))&(n==32?0xffffffffu:(1u<<n)-1); }
 static u32 taken; static void skip(int n){ peek(std::min(n,32)); bp+=n; }     // whole quadwords are released only when a step commits
 static u32 get(int n){ u32 v=peek(n); bp+=n; return v; }
 static void commit(){ while(bp>=128&&!in.empty()){ in.pop_front(); bp-=128; } (void)taken; ipu_dma_try(); }
@@ -62,12 +64,12 @@ static bool step(){ u32 op=cmd>>28; switch(op){
   case 1: { if(state==0){ skip(cmd&63); ctrl&=~0xc000u; mbqsc=cmd>>16&31; dcp[0]=dcp[1]=dcp[2]=128<<(ctrl>>16&3); state=1; mbt=0; return false; }
       if(state==1){ int save[4]={dcp[0],dcp[1],dcp[2],mbqsc}; try{ if(mbt){ s16 a=vlc(MBAI); if(a!=1){ if(a==-999||a>1){ ctrl|=0x4000; return true; } } } int ty=vlc(MBI); if(ty<0){ ctrl|=0x4000; return true; } mbfield=(cmd>>24&1)?get(1):0; if(ty&16) mbqsc=(int)get(5); for(int k=0;k<6;k++) block(k,true); s16 y[256],c[128]; rawmb(y,c,true); u8 y8[256],c8[128]; for(int i=0;i<256;i++) y8[i]=(u8)y[i]; for(int i=0;i<128;i++) c8[i]=(u8)c[i]; csc(y8,c8,c8+64,cmd>>27&1); }catch(Under&){ dcp[0]=save[0]; dcp[1]=save[1]; dcp[2]=save[2]; mbqsc=save[3]; throw; } mbt=1; state=2; return false; }
       startcode(); if(ctrl&0xc000) return true; state=1; return false; }
-  case 7: { if(state==0){ mbleft=cmd&0x7ff; state=1; if(!mbleft) return true; } u8 m[384]; if((bp&127)==0&&true){ while(in.size()*16<384+bp/8) if(!more()) throw Under{}; for(int q=0;q<24;q++) memcpy(m+q*16,in[bp/128+q].b,16); bp+=384*8; } else for(int i=0;i<384;i++) m[i]=(u8)get(8); csc(m,m+256,m+320,cmd>>27&1); return --mbleft==0; }
+  case 7: { if(state==0){ mbleft=cmd&0x7ff; state=1; if(!mbleft) return true; } u8 m[384]; if((bp&127)==0&&true){ while(in.size()*16<384+bp/8) if(!more(24+bp/128)) throw Under{}; for(int q=0;q<24;q++) memcpy(m+q*16,in[bp/128+q].b,16); bp+=384*8; } else for(int i=0;i<384;i++) m[i]=(u8)get(8); csc(m,m+256,m+320,cmd>>27&1); return --mbleft==0; }
   default: fatal("IPU command %08x is not implemented",cmd); } }
 static bool running; static void drain();
-static void run(){ if(running) return; running=true; while(busy){ u32 b0=bp; try{ bool d=step(); commit(); if(d){ busy=false; intc_raise(INTC_IPU); } }catch(Under&){ bp=b0; break; } drain(); } running=false; drain(); }
+static void run(){ if(running) return; running=true; while(busy){ u32 b0=bp; try{ bool d=step(); need_hold=0; commit(); if(d){ busy=false; intc_raise(INTC_IPU); } }catch(Under&){ bp=b0; need_hold=in.size()+1; break; } drain(); } running=false; drain(); }
 // ---- DMA
-static u32 limit(){ return busy&&((cmd>>28)==7||(cmd>>28)==5||(cmd>>28)==1||(cmd>>28)==2)?64:FIFO; }
+static size_t limit(){ return std::max({FIFO,want,busy?need_hold:0}); }
 void ipu_dma_try(){ DmaCh& d=dch[4]; static bool inr=false; if(inr) return; inr=true; bool fed=false; while((d.chcr&0x100)&&in.size()<limit()){ if(!d.qwc){ if((d.chcr>>2&3)!=1||d.asr1==0xffffffffu){ d.asr1=0; dma_done(4,64); break; } const u32* t=(const u32*)dma_ptr(d.tadr); u32 q=t[0]&0xffff,id=t[0]>>28&7,ad=t[1]&~15u,ta=d.tadr; d.chcr=(d.chcr&0xffff)|(t[0]&0xffff0000u); bool end=(t[0]>>31)&&(d.chcr&0x80); switch(id){ case 0: d.madr=ad; d.tadr=ta+16; end=true; break; case 1: d.madr=ta+16; d.tadr=ta+16+q*16; break; case 2: d.madr=ta+16; d.tadr=ad; break; case 3: case 4: d.madr=ad; d.tadr=ta+16; break; case 7: d.madr=ta+16; end=true; break; default: fatal("IPU input DMA tag %d",id); } d.qwc=q; if(end) d.asr1=0xffffffffu; if(!q) continue; }
     Q16 x; memcpy(x.b,dma_ptr(d.madr),16); in.push_back(x); d.madr+=16; d.qwc--; fed=true; } if((d.chcr&0x100)&&!d.qwc&&((d.chcr>>2&3)!=1||d.asr1==0xffffffffu)&&ev_time[EV_DMA0+4]==INT64_MAX){ d.asr1=0; dma_done(4,64); } inr=false; if(fed&&busy) run(); }
 void ipu_infifo(const u8* p,u32 n){ for(u32 i=0;i<n;i++){ Q16 q; memcpy(q.b,p+i*16,16); in.push_back(q); } if(busy) run(); }
@@ -77,4 +79,4 @@ void ipu_out_start(){ drain(); }
 static u32 rctrl(){ return (ctrl&~0x800000ffu)|(busy?0x80000000u:0)|(u32)std::min<size_t>(in.size(),8)|(u32)std::min<size_t>(out.size(),8)<<4; }
 u32 ipu_r32(u32 a){ switch(a&0xff){ case 0: return (u32)cmdres; case 4: return busy?0x80000000u:0; case 0x10: return rctrl(); case 0x20: { u32 n=(u32)in.size(),fp=std::min(n,2u); return bp|(n-fp)<<8|fp<<16; } case 0x30: try{ return peek(32); }catch(Under&){ return peekz(32); } case 0x34: return in.size()*128>=bp+32?0:0x80000000u; } return 0; }
 u64 ipu_r64(u32 a){ return ipu_r32(a)|(u64)ipu_r32(a+4)<<32; }
-void ipu_w32(u32 a,u32 v){ switch(a&0xff){ case 0: VLOG(3,"ipu cmd %08x bp %u in %zu\n",v,bp,in.size()); cmd=v; busy=true; state=0; if((v>>28)==3||(v>>28)==4) cmdres=0; run(); break; case 0x10: if(v&0x40000000){ in.clear(); out.clear(); bp=0; busy=false; ctrl=0; cmdres=0; break; } ctrl=(ctrl&0xffff)|(v&0x07f70000u)|(ctrl&0); break; } }
+void ipu_w32(u32 a,u32 v){ switch(a&0xff){ case 0: { static const bool lg=getenv("PR2_IPULOG")!=nullptr; if(lg) logmsg("ipu cmd %08x bp %u in %zu ctrl %08x\n",v,bp,in.size(),ctrl); } cmd=v; busy=true; state=0; if((v>>28)==3||(v>>28)==4) cmdres=0; run(); break; case 0x10: if(v&0x40000000){ in.clear(); out.clear(); bp=0; busy=false; ctrl=0; cmdres=0; break; } ctrl=(ctrl&0xffff)|(v&0x07f70000u)|(ctrl&0); break; } }

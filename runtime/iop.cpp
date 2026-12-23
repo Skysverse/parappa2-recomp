@@ -49,6 +49,9 @@ void iop_native_intrman(IOP* c,int n){ switch(n){ case 4: handlers[A0]={A2,A3}; 
 void iop_native_stdio(IOP* c,int){ if(g_verbose>=1){ std::string o; const char* f=P(A0); u32 k=1; auto arg=[&]{ u32 v=k<4?c->r[4+k]:SP(k*4); k++; return v; }; while(*f){ if(*f!='%'){ o+=*f++; continue; } std::string s="%"; f++; while(*f&&!isalpha((u8)*f)&&*f!='%') s+=*f++; if(*f=='l') f++; char t=*f?*f++:0; char b[256]; if(t=='%') o+='%'; else if(t=='s'){ s+=t; snprintf(b,256,s.c_str(),P(arg())); o+=b; } else { s+=t; snprintf(b,256,s.c_str(),arg()); o+=b; } } while(!o.empty()&&(o.back()=='\n'||o.back()=='\r')) o.pop_back(); logmsg("[IOP] %s\n",o.c_str()); } RET(0); }
 void iop_native_sysclib(IOP* c,int n){ switch(n){ case 12: case 13: memmove(P(A0),P(A1),A2); RET(A0); case 14: memset(P(A0),(int)A1,A2); RET(A0); case 17: memset(P(A0),0,A1); RET(0); case 27: RET(strlen(P(A0))); case 29: RET(strncmp(P(A0),P(A1),A2)); case 36: { char* e; long v=strtol(P(A0),&e,(int)A2); if(A1) iop_w32(A1,(u32)(e-(char*)iop_ram)); RET(v); }
     case 8: { u32 ch=A0&0xff; u32 t=0; if(isupper(ch)) t|=1; if(islower(ch)) t|=2; if(isdigit(ch)) t|=4; if(ch<128&&iscntrl(ch)) t|=32; if(ch==' '||(ch>=9&&ch<=13)) t|=8; if(ch<128&&ispunct(ch)) t|=16; if(ch<128&&isxdigit(ch)&&!isdigit(ch)) t|=64; RET(t); } } fatal("IOP sysclib call %d",n); }
+// The same memory, requested by the EE. Unlike a module's request, running out is reported to the caller.
+u32 iop_heap_alloc(u32 s){ s=(s+0xff)&~0xffu; u32 a=heap; for(size_t i=0;i<=blks.size();i++){ u32 e=i<blks.size()?blks[i].a:0x1c8000; if(e-a>=s) return ialloc(s); if(i<blks.size()) a=blks[i].a+blks[i].s; } return 0; }
+bool iop_heap_free(u32 a){ for(auto& b:blks) if(b.a==a){ ifree(a); return true; } return false; }
 void iop_native_sysmem(IOP* c,int n){ if(n==4) RET(ialloc(A1)); ifree(A0); RET(0); }
 void iop_native_ioman(IOP* c,int n){ fatal("IOP file call %d ('%s')",n,n==4?P(A0):""); }
 void iop_native_thbase(IOP* c,int n){ switch(n){

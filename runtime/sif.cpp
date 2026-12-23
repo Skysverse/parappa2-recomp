@@ -51,6 +51,21 @@ bool disc_open(const std::string& p){ hiso=CreateFileW(fs::path((const char8_t*)
 bool disc_find(std::string n,u32& l,u32& s){ auto it=files.find(up(n)); if(it==files.end()) return false; l=it->second.first; s=it->second.second; return true; }
 std::vector<u8> disc_file(const std::string& n){ u32 l,s; if(!disc_find(n,l,s)) return {}; std::vector<u8> d((s+2047)&~2047u); disc_read(l,(u32)d.size()/2048,d.data()); d.resize(s); return d; }
 static s64 cd_time(u32 sectors){ return EE_HZ/1000+(s64)sectors*2048*EE_HZ/60000000; }
+// Streaming read used by the MPEG player: the drive keeps a ring of sectors filled in the background and a read takes what is there.
+struct DiscStream{ bool on=false,paused=false; u32 lsn=0,max=0,have=0; s64 t=0;
+  static constexpr s64 PER=(s64)(2048.0*EE_HZ/5400000);                                           // one sector at 4x DVD speed
+  void fill(){ s64 n=now(); if(!on||paused||have>=max){ t=n; return; } s64 k=(n-t)/PER; if(k<=0) return; t+=k*PER; have=(u32)std::min<s64>(max,have+k); if(have==max) t=n; }
+  void seek(u32 l){ lsn=l; have=0; t=now()+EE_HZ/50; }
+  s32 call(u32 l,u32 n,u32 buf,u32 cmd){ fill(); switch(cmd){
+    case 1: on=true; paused=false; seek(l); VLOG(1,"disc stream starts at sector %u\n",l); return 1;
+    case 2: { if(!on) return 0; u32 k=std::min(n,have),d=buf&0x1ffffff; if(!k) return 0; if(d+(u64)k*2048>0x2000000) fatal("disc stream read outside memory"); disc_read(lsn,k,eep(d)); lsn+=k; have-=k; return (s32)k; }   // low half: sectors delivered, high half: error (none)
+    case 3: on=false; have=0; VLOG(1,"disc stream stops at sector %u\n",lsn); return 1;
+    case 4: case 9: seek(l); return 1;
+    case 5: on=false; have=0; max=l; return 1;                                                   // l = ring size in sectors
+    case 6: return (s32)have;
+    case 7: paused=true; return 1;
+    case 8: paused=false; t=now(); return 1; } fatal("disc stream command %u (%x %x %x)",cmd,l,n,buf); } };
+static DiscStream dstream;
 
 // ---- controllers: two 128-byte frames, written alternately with a rising frame counter
 static struct { u32 buf; bool open; u32 frame; u8 req; } pads[2];
@@ -101,7 +116,11 @@ void sif_init(){ ev_fn[EV_SIF]=on_jobs;
       case 4: { Fd* q=FP(); if(!q){ r=-9; break; } s64 b=a[5]==0?0:a[5]==1?q->pos:q->size; q->pos=(u32)std::clamp<s64>(b+(s32)a[4],0,q->size); r=(s32)q->pos; break; }
       default: fatal("file service call %x ('%.64s') is not implemented",f,(const char*)in+0x14); }
     u32 id=a[0],dst=a[1],sz=a[2]; sif_after(cost+3000,[=]{ u32* e=(u32*)eep(blk); memset(e,0,0xa4); e[0]=id; e[1]=f; e[2]=dst; e[3]=sz; e[4]=(u32)r; u32 p[8]={}; sif_send_cmd(0x80000011,p,32); }); *(u32*)o=1; return 3000; });
-  rpc_native(0x80000003,[](u32 f,const u8*,u32,u8* o,u32)->s64{ static u32 top=0x1a0000; if(f==1) fatal("IOP heap allocation requested"); (void)top; *(u32*)o=0; return 5000; });
+  rpc_native(0x80000003,[](u32 f,const u8* in,u32,u8* o,u32)->s64{ u32 iop_heap_alloc(u32); bool iop_heap_free(u32); u32 a=*(const u32*)in; switch(f){
+    case 0xff: memcpy(o,"2420",4); break;
+    case 1: *(u32*)o=iop_heap_alloc(a); VLOG(1,"IOP memory: %x bytes at %x\n",a,*(u32*)o); break;
+    case 2: *(s32*)o=iop_heap_free(a)?0:-1; VLOG(1,"IOP memory: free %x -> %d\n",a,*(s32*)o); break;
+    default: fatal("IOP memory service call %x",f); } return 5000; });
   rpc_native(0x80000006,[](u32 f,const u8* in,u32,u8* o,u32)->s64{ if(f==0xff){ memcpy(o,"2420",4); return 5000; } if(f!=0) fatal("module loader call %x",f); std::string n=(const char*)in+8; logmsg("[IOP] load %s\n",n.c_str()); static int id=20; W(in); ((s32*)o)[0]=iop_load_module(n)?id++:-203; ((s32*)o)[1]=0; return EE_HZ/100; });
   rpc_native(0x80000100,pad_rpc); rpc_native(0x80000101,pad_rpc); rpc_native(0x80000400,mc_rpc);
   rpc_native(0x80000592,[](u32,const u8*,u32,u8* o,u32)->s64{ u32 r[4]={1,0x242,0x242,0xff}; memcpy(o,r,16); return 20000; });
@@ -111,4 +130,5 @@ void sif_init(){ ev_fn[EV_SIF]=on_jobs;
   rpc_native(0x80000597,[](u32,const u8* in,u32,u8* o,u32)->s64{ const char* n=(const char*)in+0x24; u32 l,s; u32 dst=*(u32*)(in+0x124)&0x1ffffff; bool ok=disc_find(n,l,s); VLOG(1,"disc search %s -> %s\n",n,ok?"found":"missing"); if(ok){ u32* d=(u32*)eep(dst); d[0]=l; d[1]=s; } *(u32*)o=ok; return EE_HZ/2000; });
   rpc_native(0x80000595,[](u32 f,const u8* in,u32,u8* o,u32 on)->s64{ const u32* a=W(in); if(on) memset(o,0,on); switch(f){ case 0xe: *(u32*)o=2; return 5000;
       case 1: { VLOG(1,"disc read lsn %u n %u -> %08x\n",a[0],a[1],a[2]); u32 lsn=a[0],n=a[1],dst=a[2]&0x1ffffff,fin=a[5]&0x1ffffff,un=a[4]&0x1ffffff; if(dst+(u64)n*2048>0x2000000) fatal("disc read outside memory"); disc_read(lsn,n,eep(dst)); memset(eep(un),0,16); *(u32*)eep(fin)=n; return cd_time(n); }
+      case 9: *(s32*)o=dstream.call(a[0],a[1],a[2],a[3]); return 20000;
       case 5: case 6: case 7: case 8: return EE_HZ/1000; default: fatal("disc N-command %x (%x %x %x %x)",f,a[0],a[1],a[2],a[3]); } }); }
