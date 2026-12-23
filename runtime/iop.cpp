@@ -88,7 +88,7 @@ void iop_native_sifcmd(IOP* c,int n){ switch(n){ case 14: RET(0); case 19: qs[A0
 std::deque<u32> g_recs[1];
 // ---- disc streaming
 static u32 st_lsn; static bool st_on;
-void iop_native_cdvdman(IOP* c,int n){ switch(n){ case 10: { u32 l,s; if(!disc_find(P(A1),l,s)) RET(0); iop_w32(A0,l); iop_w32(A0+4,s); RET(1); } case 8: RET(0); case 13: RET(2); case 59: st_lsn=A0; st_on=true; RET(1); case 77: case 58: st_lsn=A0; RET(1); case 60: RET(0x180); case 61: st_on=false; RET(1);
+void iop_native_cdvdman(IOP* c,int n){ switch(n){ case 10: { u32 l,s; if(!disc_find(P(A1),l,s)) RET(0); iop_w32(A0,l); iop_w32(A0+4,s); RET(1); } case 8: RET(0); case 13: RET(2); case 59: st_lsn=A0; st_on=true; VLOG(1,"music stream starts at sector %u\n",A0); RET(1); case 77: case 58: st_lsn=A0; VLOG(1,"music stream seeks to sector %u\n",A0); RET(1); case 60: RET(0x180); case 61: st_on=false; RET(1);
   case 57: { if(!st_on) RET(0); u32 a=A1&IOP_MASK; if(a+(u64)A0*2048>IOP_RAM) fatal("stream read outside IOP memory"); disc_read(st_lsn,A0,iop_ram+a); st_lsn+=A0; if(A3) iop_w32(A3,0); RET(A0); } case 4: case 56: case 75: RET(1); } fatal("IOP disc call %d",n); }
 // ---- hardware registers
 u32 iop_io_r(u32 a,int sz){ a&=0x1fffffff; if((a&0xfff00000)==0x1f900000){ if(sz==4) return spu2_r(a)|(u32)spu2_r(a+2)<<16; return spu2_r(a); } if(a>=0x1f8010c0&&a<0x1f8010cc) return spu2_dma_r32(0,a-0x1f8010c0)>>((a&3)*8); if(a>=0x1f801500&&a<0x1f80150c) return spu2_dma_r32(1,a-0x1f801500)>>((a&3)*8); VLOG(1,"IOP read %08x\n",a); return 0; }

@@ -4,12 +4,14 @@
 #include "hw.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 extern u8 iop_ram[];
 static s16 ram[0x100000]; static u16 regs[2][0x400/2]; u64 spu2_samples;
 static s16 gauss[512];
 struct Vol{ u16 reg; s32 v; int cnt; };
 struct Voice{ Vol l,r; u16 pitch,adsr1,adsr2; u32 ssa,lsa,nax; s32 env; int phase; int ecnt; u32 pos; s16 h1,h2; s16 buf[31]; bool lsaset; s32 out; u8 flags; bool on; };
-struct Core{ Voice v[24]; u32 kon,koff,pmon,non,mixl,mixel,mixr,mixer,endx; u16 mmix,attr; u32 irqa,tsa; Vol ml,mr; s16 evl,evr,avl,avr,bvl,bvr; u32 esa,eea; u32 ra[23]; s16 rc[8]; u32 rpos; u16 admas; int inpos; u32 madr,bcr,chcr; u32 left; bool dma,adma; u64 dgen; s32 dl[40],dr[40]; int dp; s32 ul[40],ur[40]; u32 noise; int ncnt; } ; static Core C[2]; static u16 irqinfo;
+struct Core{ Voice v[24]; u32 kon,koff,pmon,non,mixl,mixel,mixr,mixer,endx; u16 mmix,attr; u32 irqa,tsa; Vol ml,mr; s16 evl,evr,avl,avr,bvl,bvr; u32 esa,eea; u32 ra[23]; s16 rc[8]; u32 rpos; u16 admas; int inpos; u32 madr,bcr,chcr; u32 left; bool dma,adma; bool full[2]; u64 dgen; s32 dl[40],dr[40]; int dp; s32 ul[40],ur[40]; u32 noise; int ncnt; } ; static Core C[2]; static u16 irqinfo;
 static s16 sat(s32 v){ return (s16)std::clamp(v,-32768,32767); }
 static void irqtest(u32 a){ for(int k=0;k<2;k++) if((C[k].attr&0x40)&&a==C[k].irqa&&!(irqinfo&(4<<k))){ irqinfo|=4<<k; iop_spu_irq(); } }
 static s16 rd(u32 a){ a&=0xfffff; irqtest(a); return ram[a]; } static void wrr(u32 a,s16 v){ a&=0xfffff; irqtest(a); ram[a]=v; }
@@ -17,11 +19,12 @@ void spu2_reset(){ static bool g=false; if(!g){ g=true; double r[512]; const dou
   memset(C,0,sizeof C); memset(regs,0,sizeof regs); memset(ram,0,sizeof ram); irqinfo=0; for(auto& c:C){ c.noise=1; for(auto& v:c.v) v.phase=4; } }
 // ---- DMA
 static void dma_finish(int k){ Core& c=C[k]; c.dma=false; c.adma=false; c.chcr&=~0x01000000u; c.madr+=0; iop_dma_irq(k); }
-static void adma_fill(int k,int half){ Core& c=C[k]; if(!c.adma) return; u32 b=0x2000+k*0x400+half*0x100; const s16* s=(const s16*)(iop_ram+(c.madr&0x1fffff)); memcpy(ram+b,s,0x200); memcpy(ram+b+0x200,s+0x100,0x200); c.madr+=0x400; c.left=c.left>0x400?c.left-0x400:0; if(!c.left) dma_finish(k); }
+static void adma_fill(int k,int half){ Core& c=C[k]; if(!c.adma) return; c.full[half]=true; u32 b=0x2000+k*0x400+half*0x100; const s16* s=(const s16*)(iop_ram+(c.madr&0x1fffff)); { static FILE* f=getenv("PR2_PCM")?fopen("adma.pcm","wb"):nullptr; if(f&&k==1){ u32 h=(u32)spu2_samples; fwrite(&h,4,1,f); fwrite(s,1,0x400,f); fflush(f); } }   // test aid: every music block with its sample time
+  memcpy(ram+b,s,0x200); memcpy(ram+b+0x200,s+0x100,0x200); c.madr+=0x400; c.left=c.left>0x400?c.left-0x400:0; if(!c.left) dma_finish(k); }
 u32 spu2_dma_r32(int k,u32 r){ Core& c=C[k]; return r==0?c.madr:r==4?c.bcr:c.chcr; }
 void spu2_dma_w32(int k,u32 r,u32 v){ Core& c=C[k]; if(r==0){ c.madr=v&0xffffff; return; } if(r==4){ c.bcr=v; return; } bool was=c.chcr&0x01000000; c.chcr=v; c.dgen++; if(!(v&0x01000000)){ c.dma=c.adma=false; return; } if(was&&c.dma) return;
   u32 bytes=(c.bcr&0xffff)*(c.bcr>>16)*4; c.left=bytes; c.dma=true;
-  if(c.admas&(k+1)){ c.adma=true; adma_fill(k,c.inpos<256?1:0); return; }
+  if(c.admas&(k+1)){ c.adma=true; int h=c.inpos<256?1:0; if(!c.full[h]) adma_fill(k,h); return; }   // the driver restarts the transfer at every buffer turnover: a half that is already filled must not be fetched again
   u32 n=bytes/2; s16* p=(s16*)(iop_ram+(c.madr&0x1fffff)); for(u32 i=0;i<n;i++){ if(v&1) wrr(c.tsa,p[i]); else p[i]=rd(c.tsa); c.tsa=(c.tsa+1)&0xfffff; } c.madr+=bytes; u64 g=c.dgen; sif_after((s64)bytes*8+2000,[k,g]{ if(C[k].dgen==g&&C[k].dma) dma_finish(k); }); }
 // ---- registers
 static void setvol(Vol& v,u16 x){ v.reg=x; if(!(x&0x8000)) v.v=(s16)(x<<1); }
@@ -62,7 +65,7 @@ static void reverb(Core& c,s32 il,s32 ir,s32& ol,s32& or_){ c.dp=(c.dp+1)%40; c.
 static void core(int k,s32 xl,s32 xr,s32& ol,s32& or_){ Core& c=C[k]; s32 dl=0,dr=0,wl=0,wr_=0; s32 prev=0; { int sh=c.attr>>10&15,st=c.attr>>8&3; c.ncnt-=4+st; if(c.ncnt<0){ c.ncnt+=0x20000>>sh; if(c.ncnt<0) c.ncnt+=0x20000>>sh; u32 p=((c.noise>>15)^(c.noise>>12)^(c.noise>>11)^(c.noise>>10)^1)&1; c.noise=((c.noise<<1)|p)&0xffff; } }
   for(int i=0;i<24;i++){ Voice& v=c.v[i]; if(!v.on&&v.phase==4){ prev=0; v.out=0; continue; } while(v.pos>=(28u<<12)){ v.pos-=28u<<12; block(c,i,v); } u32 n=v.pos>>12,g=v.pos>>4&255; s32 s; if(c.non>>i&1) s=(s16)c.noise; else { const s16* b=v.buf+n; s=((gauss[255-g]*b[0])>>15)+((gauss[511-g]*b[1])>>15)+((gauss[256+g]*b[2])>>15)+((gauss[g]*b[3])>>15); }
     envstep(v); s=(s*v.env)>>15; v.out=s; u32 p=v.pitch; if((c.pmon>>i&1)&&i) p=std::min<u32>((u32)((s64)p*(prev+0x8000)>>15),0x3fff); prev=s; v.pos+=p; volstep(v.l); volstep(v.r); s32 l=(s*v.l.v)>>15,r=(s*v.r.v)>>15; if(c.mixl>>i&1) dl+=l; if(c.mixr>>i&1) dr+=r; if(c.mixel>>i&1) wl+=l; if(c.mixer>>i&1) wr_+=r; }
-  s32 il=0,ir=0; if(c.admas&(k+1)){ u32 b=0x2000+k*0x400; il=(ram[b+c.inpos]*c.bvl)>>15; ir=(ram[b+0x200+c.inpos]*c.bvr)>>15; if(++c.inpos==256) adma_fill(k,0); else if(c.inpos==512){ c.inpos=0; adma_fill(k,1); } } else c.inpos=0;
+  s32 il=0,ir=0; if(c.admas&(k+1)){ u32 b=0x2000+k*0x400; il=(ram[b+c.inpos]*c.bvl)>>15; ir=(ram[b+0x200+c.inpos]*c.bvr)>>15; if(++c.inpos==256){ c.full[0]=false; adma_fill(k,0); } else if(c.inpos==512){ c.inpos=0; c.full[1]=false; adma_fill(k,1); } } else { c.inpos=0; c.full[0]=c.full[1]=false; }
   s32 el=(xl*c.avl)>>15,er=(xr*c.avr)>>15; u16 m=c.mmix; s32 ml=0,mr=0,rl=0,rr=0; if(m&0x800) ml+=sat(dl); if(m&0x400) mr+=sat(dr); if(m&0x200) rl+=sat(wl); if(m&0x100) rr+=sat(wr_); if(m&0x80) ml+=il; if(m&0x40) mr+=ir; if(m&0x20) rl+=il; if(m&0x10) rr+=ir; if(m&8) ml+=el; if(m&4) mr+=er; if(m&2) rl+=el; if(m&1) rr+=er;
   s32 vl,vr; reverb(c,sat(rl),sat(rr),vl,vr); ml+=(vl*c.evl)>>15; mr+=(vr*c.evr)>>15; volstep(c.ml); volstep(c.mr); ol=(sat(ml)*c.ml.v)>>15; or_=(sat(mr)*c.mr.v)>>15; }
 void spu2_run(int n,s16* o){ for(int i=0;i<n;i++){ s32 l,r,l2,r2; core(0,0,0,l,r); core(1,l,r,l2,r2); o[i*2]=sat(l2); o[i*2+1]=sat(r2); spu2_samples++; } }
