@@ -48,6 +48,7 @@ static void run(){ thread_boost(); create(); std::deque<GRecP> q; GRecP cur; dou
   while(!stopping){ const Settings3D s=present_settings(); const bool gpu=source==1; if(want_download){ if(gfx) gfx_download(gfx); want_download=false; q.clear(); cur=nullptr; SetEvent(done_ev); continue; }
     double t0=present_qpc(); const bool smooth=gpu&&s.smooth&&!held; if(smooth){ if(lat) WaitForSingleObject(lat,50); } else { WaitForSingleObject(ev,16); }
     double t1=present_qpc(); int w,h; if(!size(w,h)){ Sleep(10); std::lock_guard<std::mutex> g(mx); while(rq.size()>4) rq.pop_front(); if(smooth) continue; } bool fresh=false,ok=true; { std::lock_guard<std::mutex> g(mx); if(gpu) while(!rq.empty()){ GRecP r=rq.front(); rq.pop_front(); double wk=std::min(std::max(t1-(r->due-1.001/60),0.0),0.014); late=std::max(wk,late-0.00002); q.push_back(r); fresh=true; } else { q.clear(); cur=nullptr; if(pn>=0){ std::swap(pr,pn); pn=-1; fresh=true; } } }
+    view_wide=cfg.aspect==2?std::clamp((float)(4.0/3*h/w),0.5f,1.f):1.f;
     if(w!=lw||h!=lh||!(s.q==lq)||cfg.aspect!=la){ dirty=true; lw=w; lh=h; lq=s.q; la=cfg.aspect; }
     if(gpu&&!gfx){ gfx=gfx_new(d,c); } if(gpu) gfx_quality(gfx,s.q);
     if(!gpu){ if(fresh||dirty){ if(lat) WaitForSingleObject(lat,50); ok=show_software(); dirty=false; } if(logging&&fresh) log_.push_back({present_qpc(),0,shown,0,0,0}); }
