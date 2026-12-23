@@ -11,4 +11,5 @@ $h = [W.V]::FindWindowW('parappa2', [IntPtr]::Zero); [void][W.V]::MoveWindow($h,
 Pick 20 1; Shot '3_high'; Pick 22 2; Shot '4_wide'; Pick 22 1; Shot '5_4to3'; Pick 21 1; Pick 22 0; Shot '6_stretch120'
 $d = [W.V]::FindWindowW('pr2set', [IntPtr]::Zero); [void][W.V]::PostMessage($d, 0x10, [IntPtr]0, [IntPtr]0); Start-Sleep 2; Shot '7_playing'
 foreach ($w in 700, 1500, 900) { [void][W.V]::MoveWindow($h, 20, 60, $w, 500, $true); Start-Sleep -Milliseconds 300 }; Shot '8_resized'
+if ($Full) { [void][W.V]::PostMessage($h, 0x100, [IntPtr]0x7A, [IntPtr]0); Start-Sleep 2; Shot '9_fullscreen'; [void][W.V]::PostMessage($h, 0x100, [IntPtr]0x7A, [IntPtr]0); Start-Sleep 1; [void][W.V]::PostMessage($h, 0x112, [IntPtr]0xF030, [IntPtr]0); Start-Sleep 2; Shot '10_maximised'; [void][W.V]::PostMessage($h, 0x112, [IntPtr]0xF020, [IntPtr]0); Start-Sleep 2; [void][W.V]::PostMessage($h, 0x112, [IntPtr]0xF120, [IntPtr]0); Start-Sleep 2; Shot '11_after_minimise' }
 "responding: $($p.Responding)"; [void][W.V]::PostMessage($h, 0x10, [IntPtr]0, [IntPtr]0); [void]$p.WaitForExit(5000); "closed: $($p.HasExited)"; Get-Content "$o\config.ini" | Select-String 'graphics=|fps=|aspect='

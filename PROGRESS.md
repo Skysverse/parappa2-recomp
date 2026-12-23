@@ -40,6 +40,22 @@ The game's own recompiled code parses these, so the port does not need separate 
 3. Why not hand-written source from the decompile: 2,181 functions would each need checking. Translating instructions keeps
    timing and scoring exact; the decompile is used to understand the code.
 
+## Picture options (added 2026-12-23)
+Settings (F1): Graphics Original/High/Ultra/Max, 60 or 120 fps, Stretch/4:3/Widescreen. All apply live and are kept in `config.ini` (`graphics`, `fps`, `aspect`).
+- Original at 60 fps still uses the software renderer (`gs.cpp`) and is byte-identical to the version before. With anything else switched on, `gs.cpp`
+  only records what the game draws in each field (`GRec`) and `gfx.cpp` replays the recording with Direct3D 11 at the chosen resolution.
+- The game always runs at 59.94 Hz. `present.cpp` asks at every monitor refresh which moment of the game is due and draws the scene between the two
+  fields around it, so 60, 75, 120, 144 or 165 Hz need no repeated or dropped pictures. Below 70 Hz there are no in-between pictures; above 130 Hz every
+  second (third...) refresh is used. Only 120 Hz was available for testing.
+- Matching two fields (`pair_up`, own thread): VU1 inputs give each strip a fingerprint (first corners and texture) and a second one (texture coordinates only,
+  survives bending). Strips that kept the first one give each object's exact motion as one 4x4 map; bending parts follow their nearest neighbours.
+  Scenery cut off at the picture's border is drawn from both fields, each moved along, so nothing is missing in between. Camera cuts are detected and
+  never blended. Movies are plain uploads and keep their rate.
+- Card and processor share one power budget on small PCs: `present_load` drops to 60 pictures a second for a moment when the game thread gets short of
+  time, and a second picture is prepared ahead only while refreshes are being missed.
+- Widescreen: hook on the game's projection helper (0x1660b0, `ee_hook_projection`). Flat elements are squeezed to keep their shape. Scenes whose scenery
+  ends before the sides (title cards, practice stage, stage 6 retro game: `side_gap`) and the picture in stage 2's television keep their 4:3 framing.
+
 ## Tools
 - REA 7.1.0 refuses this ELF: on Windows its Ghidra lane takes PE/MZ/6502 only, and its MIPS rule rejects the R5900 machine
   flag on every host. The user approved using Ghidra directly (2026-12-22).
@@ -73,22 +89,48 @@ The game's own recompiled code parses these, so the port does not need separate 
 | 7 | 59.94 | 1 | 8.5 ms | 0 |
 | 8 | 59.94 | 4 | 9.9 ms | 1 |
 
-Stages 5 and 8 were timed with the final build, the others just before its last speed-up. The MPEG trailer hitches for 13 frames while it
+The same at High, 120 fps, widescreen (release of 2026-12-23, idle PC, 40 s rest after the fast-forward):
+| Stage | Pictures/s | Late fields | 95 % of fields under | Dropouts | Seconds held at 60 | Delay after the field, median |
+|---|---|---|---|---|---|---|
+| 1 | 119.98 | 7 | 8.7 ms | 5 | 0 | 25.9 ms |
+| 2 | 119.99 | 4 | 7.1 ms | 3 | 0 | 25.2 ms |
+| 3 | 120.02 | 3 | 6.5 ms | 1 | 0 | 25.8 ms |
+| 4 | 119.60 | 3 | 6.5 ms | 1 | 1 | 24.4 ms |
+| 5 | 119.77 | 3 | 6.9 ms | 1 | 0 | 23.0 ms |
+| 6 | 119.53 | 9 | 6.0 ms | 6 | 1 | 22.9 ms |
+| 7 | 119.99 | 4 | 5.9 ms | 1 | 0 | 23.1 ms |
+| 8 | 114.45 | 13 | 9.1 ms | 4 | 15 | 25.0 ms |
+
+The sound queue stays between 11 and 20 ms over a whole run in both modes: no drift. From reading the buttons to the finished picture (stage 4): 26 ms at
+60 fps, 40 ms at 120 fps (its halfway picture 8 ms earlier). A replay gives 229 points in the test run, and in real time at 60 and at 120 fps.
+
+Table 1: stages 5 and 8 were timed with the final build, the others just before its last speed-up. The MPEG trailer hitches for 13 frames while it
 loads, before its first picture. Sound delay is estimated at about 45-50 ms (queue 25-30 ms, Windows 20 ms) and is compensated in the song clock.
 
 ## Not verified
 - By ear: nobody has listened to it. Music blocks are compared with the disc; effects and rap voices are only known to be present.
 - Against a PS2 or emulator: none was available on the development PC.
 - Real gamepads (including vibration and player 2), other PCs, other refresh rates (only a 120 Hz display was available).
+- Known imperfections of 120 fps: in very fast camera moves or when a character bends right at the picture's edge, a single in-between picture (8 ms) can show a
+  small gap or misplaced piece there. Loading screens and menus are stretched in widescreen, not widened.
 - The Cool rank was reached by setting the rank, not by scoring: the test player's best improvisation got 63 % of the target.
 
 ## Checking a change
 - `tools/same.sh` and `tools/cmp.sh` compare pictures byte for byte (earlier build / plain reference path, `PR2_REF=1`).
 - `tools/suite.sh` plays every stage; `tools/rtall.sh SECONDS STAGE...` times them in real time, cutscenes included. Keep the PC idle for that.
+- `tools/suitegpu.sh [STAGE...]`: plays the stages with every new option on and makes a sheet of in-between pictures (captures/gq_N.png). Scores must equal suite.sh.
+- `tools/loo.sh` + `looview.sh`: leaves out every second field, rebuilds it and measures the error; the pairs of worst cases show faults in matching.
+- `tools/rtall.sh` rests 40 s after the fast-forward (REST=), otherwise the processor's used-up turbo budget looks like a slow scene. `ptall.py`, `slowgame.py`
+  and `slowspots.py` read the logs. `PR2_BOT=2` only logs scores (replays). `tools/uitest.ps1` drives the real settings window.
 - `tools/profile.sh` records `tools/parappa2.profdata` again after large runtime changes (about 10 minutes).
 - `PR2_POKE=380018:1` brings the MPEG trailer up on the first title loop.
 
 ## Lessons that cost time
+- A small object's motion fit is only good near its known corners: test the leverage before using it elsewhere (a flat badge, a brown slab over a man's chest).
+- Without a window nothing waits for the graphics card: tests must call `gfx_wait`, or commands pile up until the PC stalls.
+- Buffers of several MB per field must be reused; fresh ones cost the game thread up to 10 ms in page faults.
+- Objects compiled with different profiles do not link: everything depends on the .profdata file (CMakeLists.txt).
+- A sprite's own texture span must be combined with the game's region limit, not replace it (coloured strip at the title's edge).
 - VU: `waitq` stalls the upper half too; XGKICK transfers start after the next instruction; vf0 must be (0,0,0,1) in every context.
 - Texture columns with odd index swap pixels with `x ^ 4`.
 - RPC calls without a callback are completed by clearing the caller's packet, not by a command.
