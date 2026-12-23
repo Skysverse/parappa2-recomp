@@ -57,3 +57,7 @@ If something goes wrong, `parappa2.log` in the folder you started the game from 
 
 ## For developers
 See [PROGRESS.md](PROGRESS.md) for the architecture, test tools and current state.
+
+## License
+The code in this repository is under the [MIT License](LICENSE). The license does not cover PaRappa the Rapper 2 itself, or the code
+and program that the build makes from your disc image: those contain the game's own code, which belongs to its owners.
