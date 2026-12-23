@@ -64,16 +64,17 @@ std::string g_savedir="saves"; static FILE* mcf[16]; static bool mcw[16]; static
 static fs::path mcpath(const char* n){ std::string s=n; if(!s.empty()&&s[0]!='/') s=mccwd+"/"+s; std::string o; for(char c:s) if(c!=':'&&c!='\\'&&(u8)c>=32) o+=c; fs::path p=fs::path(g_savedir); size_t i=0; while(i<o.size()){ size_t j=o.find('/',i); if(j==o.npos) j=o.size(); std::string k=o.substr(i,j-i); if(!k.empty()&&k!="."&&k!="..") p/=k; i=j+1; } return p; }
 static void mctime(u8* d,fs::file_time_type t){ FILETIME ft; auto q=t.time_since_epoch().count(); ft.dwLowDateTime=(DWORD)q; ft.dwHighDateTime=(DWORD)((u64)q>>32); SYSTEMTIME s; FileTimeToSystemTime(&ft,&s); d[1]=(u8)s.wSecond; d[2]=(u8)s.wMinute; d[3]=(u8)s.wHour; d[4]=(u8)s.wDay; d[5]=(u8)s.wMonth; *(u16*)(d+6)=s.wYear; }
 static bool wild(const char* p,const char* s){ if(!*p) return !*s; if(*p=='*') return wild(p+1,s)||(*s&&wild(p,s+1)); return *s&&(*p=='?'||toupper((u8)*p)==toupper((u8)*s))&&wild(p+1,s+1); }
+static bool wrote=false;
 static s64 mc_rpc(u32 f,const u8* in,u32,u8* out,u32){ const u32* a=(const u32*)in; s32& r=*(s32*)out; r=0; std::error_code ec; const char* nm=(const char*)in+0x14; VLOG(1,"mc fno %x port %d '%s'\n",f,f==2||f>=0xc&&f<=0x12?a[0]:a[1],f==2||f==0xc||f==0xd||f==0xe||f==0xf||f==0x12?nm:"");
   auto fd=[&]{ return a[0]<16?mcf[a[0]]:nullptr; };
   switch(f){
   case 0xfe: ((u32*)out)[1]=0x20e; ((u32*)out)[2]=0x20e; fs::create_directories(g_savedir,ec); break;
   case 1: { u32* q=(u32*)eep(a[7]&0x1ffffff); if(a[1]==0){ q[0]=2; q[1]=7800; q[0x24]=1; r=0; } else { q[0]=0; q[1]=0; q[0x24]=0; r=-10; } break; }
   case 2: { if(a[0]){ r=-10; break; } auto p=mcpath(nm); u32 m=a[2]; if(m&0x40){ if(fs::exists(p,ec)) r=-4; else r=fs::create_directory(p,ec)?0:-4; break; } bool ex=fs::is_regular_file(p,ec); if(!ex&&!(m&0x200)){ r=-4; break; } int k=0; while(k<16&&mcf[k]) k++; if(k==16){ r=-7; break; } mcf[k]=_wfopen(p.c_str(),(!ex||(m&0x400))?L"w+b":(m&2)?L"r+b":L"rb"); r=mcf[k]?k:-5; break; }
-  case 3: if(fd()){ fclose(mcf[a[0]]); mcf[a[0]]=nullptr; } else r=-4; break;
+  case 3: if(fd()){ fclose(mcf[a[0]]); mcf[a[0]]=nullptr; static int closed=0; if(wrote&&++closed>=3){ wrote=false; closed=0; void bot_saved(); bot_saved(); } } else r=-4; break;
   case 4: if(fd()){ fseek(fd(),(s32)a[4],(int)a[5]); r=(s32)ftell(fd()); } else r=-4; break;
   case 5: if(fd()){ fseek(fd(),0,SEEK_CUR); r=(s32)fread(eep(a[6]&0x1ffffff),1,a[3],fd()); memset(eep(a[7]&0x1ffffff),0,16); } else r=-4; break;
-  case 6: if(fd()){ fseek(fd(),0,SEEK_CUR); u32 h=std::min(a[5],16u); size_t w=fwrite(in+0x20,1,h,fd()); if(a[3]) w+=fwrite(eep(a[6]&0x1ffffff),1,a[3],fd()); fflush(fd()); r=w==h+a[3]?(s32)w:-3; } else r=-4; break;
+  case 6: wrote=true; if(fd()){ fseek(fd(),0,SEEK_CUR); u32 h=std::min(a[5],16u); size_t w=fwrite(in+0x20,1,h,fd()); if(a[3]) w+=fwrite(eep(a[6]&0x1ffffff),1,a[3],fd()); fflush(fd()); r=w==h+a[3]?(s32)w:-3; } else r=-4; break;
   case 0xa: if(fd()) fflush(fd()); else r=-4; break;
   case 0xc: { if(a[4]){ char* q=(char*)eep(a[4]&0x1ffffff); snprintf(q,1024,"%s",mccwd.empty()?"/":mccwd.c_str()); } if(a[0]){ r=-10; break; } std::string n=nm; if(n=="/") mccwd=""; else if(n!="."){ if(fs::is_directory(mcpath(nm),ec)) mccwd=n[0]=='/'?n:mccwd+"/"+n; else r=-4; } break; }
   case 0xd: { static std::vector<std::vector<u8>> list; static size_t pos; if(a[0]){ r=-10; break; } if(!(a[2]&~0u)){ list.clear(); pos=0; std::string s=nm; size_t k=s.rfind('/'); std::string dir=k==s.npos?"":s.substr(0,k+1),pat=k==s.npos?s:s.substr(k+1); auto p=mcpath(dir.empty()?"":dir.c_str()); auto add=[&](std::string n,bool isdir,u64 sz,fs::file_time_type t){ if(!wild(pat.c_str(),n.c_str())) return; std::vector<u8> e(64); mctime(&e[0],t); mctime(&e[8],t); *(u32*)&e[16]=(u32)sz; *(u16*)&e[20]=isdir?0x8427:0x8497; memcpy(&e[32],n.c_str(),std::min<size_t>(n.size(),31)); list.push_back(e); };

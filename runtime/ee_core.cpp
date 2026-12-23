@@ -191,6 +191,6 @@ void kernel_boot(u32 entry){
 // The game's own debug output: arguments follow the EE convention (a1-a3, t0-t3, then the stack).
 void ee_trace_printf(EE* c){ std::string o; const char* f=(const char*)eep(U32(4)&0x1ffffff); int k=5; auto arg=[&]{ u64 v=k<12?U64(k):*(u64*)eep(U32(29)+(k-12)*8); k++; return v; };
   while(*f){ if(*f!='%'){ o+=*f++; continue; } std::string s="%"; f++; while(*f&&!isalpha((u8)*f)&&*f!='%') s+=*f++; while(*f=='l'||*f=='h') f++; char t=*f?*f++:0; char b[300]; if(t=='%') o+='%'; else if(t=='s'){ s+=t; snprintf(b,300,s.c_str(),(char*)eep((u32)arg()&0x1ffffff)); o+=b; } else if(strchr("feg",t)){ s+=t; double v; u64 q=arg(); memcpy(&v,&q,8); snprintf(b,300,s.c_str(),v); o+=b; } else { s+=t; snprintf(b,300,s.c_str(),(u32)arg()); o+=b; } }
-  while(!o.empty()&&(o.back()=='\n'||o.back()=='\r')) o.pop_back(); if(!o.empty()) logmsg("[game] %s\n",o.c_str()); }
+  while(!o.empty()&&(o.back()=='\n'||o.back()=='\r')) o.pop_back(); if(!o.empty()){ logmsg("[game] %s\n",o.c_str()); void bot_event(const std::string&); bot_event(o); } }
 // Debug aid: report when a guest word changes. PR2_WATCH=hexaddr
 void ee_watch(const char* where){ static u32 a=[]{ const char* e=getenv("PR2_WATCH"); return e?(u32)strtoul(e,nullptr,16):0u; }(); static u32 old; if(!a) return; u32 v=*(u32*)eep(a); if(v!=old){ logmsg("[watch] %08x: %08x -> %08x at %s, field %llu, thread %d ra %08x sp %08x\n",a,old,v,where,g_field,g_tid,g_cur?g_cur->r[31].w[0]:0,g_cur?g_cur->r[29].w[0]:0); old=v; } }
