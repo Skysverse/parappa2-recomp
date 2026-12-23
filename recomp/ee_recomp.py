@@ -234,6 +234,8 @@ def cond(i):
 
 # Entry points that report to the runtime's log when tracing is on; they never change behaviour.
 TRACE = {0x17db60: 'ee_trace_printf'}
+# Builds a projection matrix; every camera goes through it. The runtime may widen the horizontal view (widescreen option).
+HOOK = {0x1660b0: 'ee_hook_projection', 0x14a010: 'ee_hook_camera'}
 CTRL = BR | BRL | {'j', 'jal', 'jr', 'jalr'}
 def gen(fi):
     s = S[fi]; e = S[fi + 1] if fi + 1 < len(S) else E
@@ -242,6 +244,7 @@ def gen(fi):
     if ent:
         o.append('switch(entry){' + ''.join(f'case 0x{a:x}:goto L_{a:x};' for a in sorted(ent)) + 'default:break;}')
     o.append('ENTER(c);')
+    if s in HOOK: o.append(f'{HOOK[s]}(c);')
     if s in TRACE: o.append(f'if(UNLIKELY(g_verbose)) {TRACE[s]}(c);')
     def goto(t, a):
         if s <= t < e and not (t == s and t not in lab):

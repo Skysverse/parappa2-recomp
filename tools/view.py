@@ -1,7 +1,7 @@
 """Side-by-side crops at screen size. usage: view.py OUT.png CELL_W COLS X0,Y0,X1,Y1 file.bmp...   (region in 0..1; pictures are shown stretched to 4:3 with averaging)"""
 import sys,struct,zlib
 out,cw,cols=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]); x0,y0,x1,y1=map(float,sys.argv[4].split(',')); fs=sys.argv[5:]
-ch=int(cw*(y1-y0)/(x1-x0)*3/4); rows=-(-len(fs)//cols); W,H=cw*cols,ch*rows; buf=bytearray(W*H*3)
+import os; ASPECT=float(os.environ.get('ASPECT','1.3333')); ch=int(cw*(y1-y0)/(x1-x0)/ASPECT); rows=-(-len(fs)//cols); W,H=cw*cols,ch*rows; buf=bytearray(W*H*3)
 for n,f in enumerate(fs):
     d=open(f,'rb').read(); w,h=struct.unpack('<ii',d[18:26]); h=abs(h); ox,oy=n%cols*cw,n//cols*ch
     xs=[]; 
