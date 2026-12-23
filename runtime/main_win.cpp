@@ -41,6 +41,7 @@ u64 prof_t[P_N]; bool prof_on=getenv("PR2_PROF")!=nullptr; void prof_field(){ if
 static double qpf; static double qnow(){ LARGE_INTEGER t; QueryPerformanceCounter(&t); return (double)t.QuadPart/qpf; }
 static HANDLE wtimer; static void wait_until(double t){ double d=t-qnow(); if(d>0.0012){ LARGE_INTEGER due; due.QuadPart=-(LONGLONG)((d-0.0008)*1e7); SetWaitableTimer(wtimer,&due,0,nullptr,nullptr,FALSE); WaitForSingleObject(wtimer,INFINITE); } while(qnow()<t) _mm_pause(); }
 struct FrameLog{ float work,gap; int fill; }; static std::vector<FrameLog> flog; static double next_t,last_t,work_t0; static double filt=-1; static u32 late;
+int host_audio_delay(){ static const char* e=getenv("PR2_LAG"); if(e) return atoi(e); return headless||!audio_live()?0:cfg.audio_ms*48+audio_device_latency(); }   // samples between the sound chip and the speaker
 static void pace(){ static const u64 ff=getenv("PR2_FF")?strtoull(getenv("PR2_FF"),nullptr,10):0;   // test aid: run unthrottled up to this field
   constexpr double T0=1001.0/60000.0; double t=qnow(); { int tg=cfg.audio_ms*48; if(g_field<ff||audio_fill()>tg+2400){ audio_drop(tg); filt=-1; } if(g_field<ff){ next_t=0; work_t0=last_t=t; return; } } double work=t-work_t0; if(next_t==0){ next_t=t; }
   int target=cfg.audio_ms*48; double T=T0; if(audio_live()){ double f=audio_fill(); if(filt<0) filt=f; filt+=(f-filt)*0.05; double e=(filt-target)/48000.0; T=T0*(1+std::clamp(e*0.6,-0.004,0.004)); }       // steer the frame rate to the sound card's clock, by at most 0.4 %

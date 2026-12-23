@@ -79,16 +79,20 @@ void iop_native_timrman(IOP* c,int n){ int i=(int)A0-1; switch(n){ case 4: for(i
 // ---- SIF
 struct Q{ int th; std::deque<std::array<u32,3>> q; u32 sdfn; }; static std::map<u32,Q> qs; struct SD{ u32 fn,buf,q; }; static std::map<u32,SD> sds;
 void iop_native_sifman(IOP* c,int n){ switch(n){ case 7: { u32 l=A0; for(u32 i=0;i<A1;i++){ u32 s=iop_r32(l+i*16),d=iop_r32(l+i*16+4)&0x1ffffff,z=iop_r32(l+i*16+8)&0xffffff; memcpy(eep(d),iop_ram+(s&IOP_MASK),z); } RET(1); } case 8: RET(-1); case 29: RET(1); default: RET(0); } }
+// The driver reports how far the sound chip has read. The player hears that later by the length of the output queue, so report the
+// position that is audible now. The amount is fixed when a stream starts, so the clock never jumps during a song.
+int host_audio_delay(); static int heard_lag=0; void song_clock_restart(){ heard_lag=(host_audio_delay()+128)/256; if(heard_lag) logmsg("song clock follows the audible position: %d blocks (%.0f ms) behind the sound chip\n",heard_lag,heard_lag*256/48.0); }
+static void song_clock_heard(u32 res){ if(!res||!heard_lag) return; s32 v=(s32)iop_r32(res); if(v>0) iop_w32(res,(u32)std::max(1,v-heard_lag)); }
 void iop_native_sifcmd(IOP* c,int n){ switch(n){ case 14: RET(0); case 19: qs[A0]={(int)A1,{},0}; RET(0);
   case 17: { u32 sd=A0,id=A1,fn=A2,buf=A3,q=SP(24); sds[sd]={fn,buf,q}; rpc_iop(id,sd,buf,[sd](u32 f,u32 sz,u32 rec){ auto& s=sds[sd]; auto& qq=qs[s.q]; qq.q.push_back({sd|0u,f|0u,(sz<<0)|0u}); qq.q.back()[2]=sz; static std::map<u32,std::deque<u32>> r; (void)r; qq.sdfn=0; extern std::deque<u32> g_recs[]; g_recs[0].push_back(rec); IT* t=it_[qq.th]; if(t->st==IW_RPC) wake(qq.th); kick(); }); logmsg("[IOP] service %x ready\n",id); RET(0); }
-  case 22: { u32 qk=A0; for(;;){ Q& q=qs[qk]; if(q.q.empty()){ it_[curt]->st=IW_RPC; block(); continue; } auto m=q.q.front(); q.q.pop_front(); extern std::deque<u32> g_recs[]; u32 rec=g_recs[0].front(); g_recs[0].pop_front(); SD s=sds[m[0]]; c->r[4]=m[1]; c->r[5]=s.buf; c->r[6]=m[2]; iop_call(c,s.fn); rpc_iop_reply(rec,c->r[2]); } }
+  case 22: { u32 qk=A0; for(;;){ Q& q=qs[qk]; if(q.q.empty()){ it_[curt]->st=IW_RPC; block(); continue; } auto m=q.q.front(); q.q.pop_front(); extern std::deque<u32> g_recs[]; u32 rec=g_recs[0].front(); g_recs[0].pop_front(); SD s=sds[m[0]]; c->r[4]=m[1]; c->r[5]=s.buf; c->r[6]=m[2]; iop_call(c,s.fn); if(m[1]==0x8010) song_clock_heard(c->r[2]); rpc_iop_reply(rec,c->r[2]); } }
   case 23: { u32 rd=A0,src=A1,dst=A2,sz=A3; memcpy(iop_ram+(dst&IOP_MASK),eep(src&0x1ffffff),sz); iop_w32(rd,0); RET(0); }
   case 18: RET(0);                                         // transfers above finish at once
   } fatal("IOP RPC call %d",n); }
 std::deque<u32> g_recs[1];
 // ---- disc streaming
 static u32 st_lsn; static bool st_on;
-void iop_native_cdvdman(IOP* c,int n){ switch(n){ case 10: { u32 l,s; if(!disc_find(P(A1),l,s)) RET(0); iop_w32(A0,l); iop_w32(A0+4,s); RET(1); } case 8: RET(0); case 13: RET(2); case 59: st_lsn=A0; st_on=true; VLOG(1,"music stream starts at sector %u\n",A0); RET(1); case 77: case 58: st_lsn=A0; VLOG(1,"music stream seeks to sector %u\n",A0); RET(1); case 60: RET(0x180); case 61: st_on=false; RET(1);
+void iop_native_cdvdman(IOP* c,int n){ switch(n){ case 10: { u32 l,s; if(!disc_find(P(A1),l,s)) RET(0); iop_w32(A0,l); iop_w32(A0+4,s); RET(1); } case 8: RET(0); case 13: RET(2); case 59: st_lsn=A0; st_on=true; { void song_clock_restart(); song_clock_restart(); } VLOG(1,"music stream starts at sector %u\n",A0); RET(1); case 77: case 58: st_lsn=A0; VLOG(1,"music stream seeks to sector %u\n",A0); RET(1); case 60: RET(0x180); case 61: st_on=false; RET(1);
   case 57: { if(!st_on) RET(0); u32 a=A1&IOP_MASK; if(a+(u64)A0*2048>IOP_RAM) fatal("stream read outside IOP memory"); disc_read(st_lsn,A0,iop_ram+a); st_lsn+=A0; if(A3) iop_w32(A3,0); RET(A0); } case 4: case 56: case 75: RET(1); } fatal("IOP disc call %d",n); }
 // ---- hardware registers
 u32 iop_io_r(u32 a,int sz){ a&=0x1fffffff; if((a&0xfff00000)==0x1f900000){ if(sz==4) return spu2_r(a)|(u32)spu2_r(a+2)<<16; return spu2_r(a); } if(a>=0x1f8010c0&&a<0x1f8010cc) return spu2_dma_r32(0,a-0x1f8010c0)>>((a&3)*8); if(a>=0x1f801500&&a<0x1f80150c) return spu2_dma_r32(1,a-0x1f801500)>>((a&3)*8); VLOG(1,"IOP read %08x\n",a); return 0; }
