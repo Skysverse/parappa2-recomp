@@ -3,6 +3,10 @@
 A native Windows build of the US PlayStation 2 release (SCUS-97167). The game's own program code is translated to C++ and
 compiled for x64. Nothing from the disc is included here: you need your own disc image, both to build and to play.
 
+> **Unofficial fan project.** It is not made, approved or supported by Sony Interactive Entertainment or the game's creators.
+> PaRappa the Rapper and PlayStation are trademarks of their owners. No game files or ready-made program are provided:
+> use a disc image of your own copy, and please don't share the image or the program you build from it.
+
 ## Build
 You need Windows 10 or 11 (64-bit), a CPU with AVX2, about 1 GB of free space, and:
 
