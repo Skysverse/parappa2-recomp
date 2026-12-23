@@ -5,8 +5,8 @@
 1380 1384 start
 1540 1544 start
 1700 1704 start
-2760 2764 right
-2860 2864 circle
-2960 2964 cross
-3060 3064 start
-3160 3164 cross
+1780 1784 start
+1860 1864 start
+2800 2804 right
+2900 2904 circle
+3000 3004 cross
