@@ -183,6 +183,6 @@ void kernel_boot(u32 entry){
   for(auto& e:ev_time) e=INT64_MAX;
   ev_fn[EV_VBL_START]=on_vbl_start; ev_fn[EV_VBL_END]=on_vbl_end; ev_fn[EV_ALARM]=on_alarm;
   _mm_setcsr(0xffc0); g_idle=ConvertThreadToFiberEx(nullptr,FIBER_FLAG_FLOAT_SWITCH);
-  g_cur=&g_idlectx; g_next=0; g_cur->cyc=0; ev_time[EV_VBL_START]=vbl_time(1);
+  g_cur=&g_idlectx; g_next=0; g_cur->cyc=0; ev_time[EV_VBL_START]=vbl_time(1); ev_time[EV_SPU]=64*6144;
   Thread* t=th[1]=(Thread*)_aligned_malloc(sizeof(Thread),16); new(t) Thread; t->id=1; t->entry=entry; t->ipri=0; t->stack=0x1f00000; t->size=0x8000; t->gp=0;
   start(t,0); schedule(); }

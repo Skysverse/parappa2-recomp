@@ -2,6 +2,7 @@
 #include "ee_core.h"
 #include <string>
 #include <vector>
+#include <array>
 // A native service answers one RPC call and returns how long it takes, in EE cycles.
 typedef std::function<s64(u32 fno,const u8* in,u32 insz,u8* out,u32 outsz)> RpcFn;
 void rpc_native(u32 sid,RpcFn fn);
