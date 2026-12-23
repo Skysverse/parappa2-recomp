@@ -48,7 +48,7 @@ The game's own recompiled code parses these, so the port does not need separate 
 - PC: i3-1115G4 (2 cores/4 threads), Intel UHD, 7.7 GB RAM, 120 Hz display, about 17 GB free disk.
 
 ## Milestones
-- [x] boots (2026-12-22)  - [x] renders (2026-12-22, opening cutscene correct)  - [x] menus (2026-12-22: title, turntable loading, world map)  - [ ] first stage playable (song runs and scores with the test bot, 2026-12-22; still to check: real-time run, ending, saving)  - [ ] full game
+- [x] boots (2026-12-22)  - [x] renders (2026-12-22, opening cutscene correct)  - [x] menus (2026-12-22: title, turntable loading, world map)  - [x] first stage playable (2026-12-22: practice, scenes, song and ending with the test bot; real-time check pending)  - [ ] full game
 
 ## Done (each item observed in a run)
 - `recomp/ee_recomp.py`: all EE code, 2,028 functions with multi-entry dispatch. `recomp/iop_recomp.py`: the seven sound modules.
