@@ -23,14 +23,16 @@ Status file for any later session. Keep it current. Facts are marked as measured
 | .PSS | MPEG-2 program stream (one file, P3V2_US) | needs IPU |
 The game's own recompiled code parses these, so the port does not need separate decoders.
 
-## Timing model (from static analysis; confirm at runtime)
-- Main loop 0x103640 waits for one vsync per iteration and draws a 640x224 field: the original runs at 59.94 Hz.
-  No 30-to-60 conversion is needed.
-- Tasks are cooperative threads; 0x1017F0(n) sleeps a task for n frames.
-- Song time comes from the audio driver (RPC 0x8010 on 0x13F580), 96 ticks per beat, 3600 frames per minute (0x11C608).
-- Plan: audio output is the master clock; emulated vsync derives from it; host refresh only affects presentation.
+## Timing model (confirmed at runtime)
+- One vsync per main-loop iteration, 640x224 fields: the original runs at 59.94 Hz and so does this build. No logic is tied to a lower rate.
+- Song position = blocks of 256 samples read by the sound chip (driver call 0x8010), 96 ticks per beat. Measured over stage 1's
+  173 s song: every block exactly 256 samples apart, total error 1 sample.
+- Frame pacing follows the sound card's clock (at most 0.4 % correction), so monitor refresh never affects song speed.
+- The song position reported to the game is what the player hears: queue plus device delay is subtracted, fixed per stream.
+- Judging window measured on the first practice (about 110 ticks/s): accepted from -3 to +6 ticks, partly at +10, rejected at -6 and +14.
+- EE_BOOST=3 gives the virtual CPU three times the cycles. It only shortens loading.
 
-## Architecture (planned)
+## Architecture
 1. Static recompiler (`recomp/`, Python): EE .text, VU1 microcode and the audio IOP modules become C++ at build time.
    Generated code stays out of git because it derives from the game.
 2. Runtime (`runtime/`, C++): EE kernel calls on fibers, DMAC/VIF/GIF, GS renderer, IPU, SIF, IOP kernel services, SPU2,
@@ -51,20 +53,24 @@ The game's own recompiled code parses these, so the port does not need separate 
 - [x] boots (2026-12-22)  - [x] renders (2026-12-22, opening cutscene correct)  - [x] menus (2026-12-22: title, turntable loading, world map)  - [x] first stage playable (2026-12-22: practice, scenes, song and ending with the test bot; real-time check pending)  - [x] stages 1-8, bonus rounds, ending and credits play through with the test player (2026-12-22)  - [ ] full game verified (see Next)
 
 ## Done (each item observed in a run)
-- `recomp/ee_recomp.py`: all EE code, 2,028 functions with multi-entry dispatch. `recomp/iop_recomp.py`: the seven sound modules.
-  `recomp/vu_recomp.py`: the VU1 program, with flag, Q, P and XGKICK timing.
-- Native EE kernel on fibers, DMA (chains, MFIFO, stall), VIF1, GIF, SIF command/RPC link, disc, pads, memory card folder, file service.
-- SPU2 (voices, envelopes, reverb, AutoDMA) and the IOP kernel: the original drivers initialise and upload samples. Output not yet heard.
-- GS software rasteriser at native 640x224 per field. Logos and the opening cutscene are visually correct.
-- IPU MPEG-2 decoder: written, not yet exercised by the game.
+- Recompilers: `recomp/ee_recomp.py` (EE, 2,028 functions, multi-entry), `recomp/iop_recomp.py` (7 sound modules), `recomp/vu_recomp.py` (VU1).
+- Runtime: `ee_core.cpp` kernel and event clock, `hw.cpp` DMA/VIF/GIF, `vu1.cpp`, `gs.cpp` rasteriser (AVX2, scanline-band threads),
+  `sif.cpp` RPC, disc, pads, cards, files, `iop.cpp` IOP kernel, `spu2.cpp`, `ipu.cpp`, `main_win.cpp` + `audio.cpp` + `settings.cpp` front end.
+- Stages 1-8, bonus rounds, ending and credits play through with the test player; saving and loading work; VS Computer plays.
+- Real time on the i3-1115G4: stage 8 concert median 5.1 ms, max 9.0 ms per frame, no late frames or dropouts. The opening cinema is the
+  heaviest scene: p99 16.2 ms.
 
 ## Next
-- Rasteriser speed (about 24 ms per cutscene field now; the budget is 16.7 ms), then window, audio output and input, then menus.
+- Attract-loop MPEG trailer (first use of the IPU decoder), VS Player 2, replay files, options and ranking screens, Cool (freestyle) mode.
+- Check the controls dialog, fullscreen, second gamepad and unplugging by hand.
 
 ## Lessons that cost time
 - VU: `waitq` stalls the upper half too; XGKICK transfers start after the next instruction; vf0 must be (0,0,0,1) in every context.
 - Texture columns with odd index swap pixels with `x ^ 4`.
 - RPC calls without a callback are completed by clearing the caller's packet, not by a command.
+- SPU2 AutoDMA: when the driver restarts a transfer, a buffer half that is already filled must not be fetched again (songs ran 4.5 % fast).
+- VU1 runs in parallel: programs and every XGKICK must take their real time or packets from the other GIF paths arrive in the wrong order.
+- A depth buffer cleared as a colour buffer has a different block order: raster threads need a barrier there.
 - Created threads start with nearly the whole stack; the game checks a marker at the stack bottom.
 
 ## Test tools
@@ -76,6 +82,5 @@ The game's own recompiled code parses these, so the port does not need separate 
 - Environment: PR2_WATCH, PR2_GSDUMP, PR2_PIX, PR2_OWN, PR2_VUDUMP, PR2_VIFSTAT, PR2_PCM. `tools/sym.py LOG` resolves crash addresses.
 
 ## Temporary stubs
-- `runtime/stubs_tmp.cpp`: headless main loop, pad input always neutral, no audio output. To be replaced by the Windows front end.
-
-Every stub must be listed here and removed before the work is called done.
+None. Services the game has never called stop with a clear error instead of pretending to work: IOP file access (`iop_native_ioman`),
+IPU PACK, file service calls other than open, close, read and seek.
