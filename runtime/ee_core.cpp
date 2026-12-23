@@ -71,7 +71,7 @@ enum TState { T_FREE,T_DORMANT,T_READY,T_RUN,T_SLEEP,T_SEMA };
 struct Thread { TState st=T_FREE; int id; u32 entry,stack,size,gp; int ipri,pri; int wake=0; int sema=-1; bool susp=false; bool del=false; u32 arg=0; void* fiber=nullptr; EE ctx; };
 struct Sema { bool used=false; int count,max; u32 attr,opt; std::deque<int> wait; };
 static Thread* th[256]; static Sema se[256]; static std::deque<int> rq[128]; static int g_tid=-1; static void* g_idle; static std::vector<void*> g_dead;
-static struct Alarm{ s64 t; int id; u32 fn,arg,ticks; }; static std::vector<Alarm> g_alarms; static int g_alid=1;
+struct Alarm{ s64 t; int id; u32 fn,arg,ticks; }; static std::vector<Alarm> g_alarms; static int g_alid=1;
 static const char* stn[]={"free","dormant","ready","run","sleep","sema"};
 std::string dump_threads(){ std::string s; char b[256]; for(auto t:th) if(t&&t->st!=T_FREE){ snprintf(b,sizeof b,"  thread %d entry %08x pri %d %s sema %d ra %08x%s\n",t->id,t->entry,t->pri,stn[t->st],t->sema,(&t->ctx)->r[31].w[0],t->id==g_tid?" <current>":""); s+=b; } return s; }
 static void ready(Thread* t,bool front=false){ t->st=T_READY; if(t->susp) return; if(front) rq[t->pri].push_front(t->id); else rq[t->pri].push_back(t->id); if(g_tid<0||t->pri<th[g_tid]->pri||th[g_tid]->st!=T_RUN) g_resched=true; }

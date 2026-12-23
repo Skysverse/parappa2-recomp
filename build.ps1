@@ -15,6 +15,7 @@ function Find-Tool([string]$Name, [string[]]$Extra, [string]$Hint) {
 }
 $python = Find-Tool 'python' @() 'winget install Python.Python.3.12'
 $clang  = Find-Tool 'clang++' @("$env:ProgramFiles\LLVM\bin\clang++.exe") 'winget install LLVM.LLVM'
+$env:PATH = (Split-Path $clang) + ';' + $env:PATH   # CMake also needs the linker and resource compiler that sit next to clang
 $cmake  = Find-Tool 'cmake' @("$env:ProgramFiles\CMake\bin\cmake.exe") 'winget install Kitware.CMake'
 $ninja  = Find-Tool 'ninja' @() 'winget install Ninja-build.Ninja'
 if (-not $Iso) {
@@ -30,8 +31,8 @@ if ($hash -ne 'F5ED5F7A76D998B28AB0E9AEE4567D3AFC144B2253D42BDB19461FAD66A37A6E'
 Invoke-Step 'Recompiling the main program' { & $python recomp/ee_recomp.py extracted generated }
 Invoke-Step 'Recompiling the sound modules' { & $python recomp/iop_recomp.py extracted generated }
 Invoke-Step 'Recompiling the geometry program' { & $python recomp/vu_recomp.py extracted generated }
-$dir = 'build-release'; $lto = 'ON'; if ($Fast) { $dir = 'build'; $lto = 'OFF' }
-Invoke-Step 'Configuring' { & $cmake -G Ninja -B $dir "-DCMAKE_MAKE_PROGRAM=$ninja" "-DCMAKE_CXX_COMPILER=$clang" -DCMAKE_BUILD_TYPE=Release "-DPR2_LTO=$lto" | Out-Null }
+$dir = 'build-release'; $lto = 'ON'; $prof = (Join-Path $PSScriptRoot 'tools\parappa2.profdata').Replace('\', '/'); if ($Fast) { $dir = 'build'; $lto = 'OFF'; $prof = '' }
+Invoke-Step 'Configuring' { & $cmake -G Ninja -B $dir "-DCMAKE_MAKE_PROGRAM=$ninja" "-DCMAKE_CXX_COMPILER=$clang" -DCMAKE_BUILD_TYPE=Release "-DPR2_LTO=$lto" "-DPR2_PROFILE=$prof" | Out-Null }
 Invoke-Step 'Compiling' { & $cmake --build $dir }
 New-Item -ItemType Directory -Force -Path dist | Out-Null
 Copy-Item -LiteralPath "$dir\parappa2.exe" -Destination dist\parappa2.exe -Force

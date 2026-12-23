@@ -11,5 +11,8 @@
 __pycache__/
 /config.ini
 /build-lto/
+/build-gen/
+*.profraw
 /dist/
 /build-release/
+/build-pgo/
