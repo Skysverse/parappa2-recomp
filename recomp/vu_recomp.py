@@ -36,6 +36,9 @@ for a in range(N):
     if L[a]['op'] == 'bal': labels.add(a + 2)
 ret = sorted({a + 2 for a in range(N) if L[a]['op'] == 'bal'})
 entries = sorted({0} | {a + 2 for a in range(N) if U[a]['E'] and a + 2 < N} | set(ret))
+# Entry points are chosen by the game's VIF packets: accept every branch target and every address nothing falls through into.
+free = {a + 2 for a in range(N) if L[a]['op'] in ('b', 'jr', 'jalr') and a + 2 < N}
+labels |= free; entries = sorted(set(entries) | free | {x for x in labels if x < N})
 mask = lambda d: (d >> 3 & 1) | (d >> 1 & 2) | (d << 1 & 4) | (d << 3 & 8)
 vf, vi = (lambda r: f'vf{r}'), (lambda r: f'vi{r}')
 def vfr(o):           # VF registers read, for stall estimates

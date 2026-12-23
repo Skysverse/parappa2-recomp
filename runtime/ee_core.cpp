@@ -94,7 +94,7 @@ static void preempt(){ if(g_inirq||!g_resched) return; int n=best(); if(n<0){ g_
 void ee_watch(const char*); void ee_event(EE* c){ ee_watch("event"); run_events(); if(g_ie&&!g_inirq&&irq_pending()) deliver(); rearm(); if(g_ie) preempt(); rearm(); }
 static void WINAPI thread_main(void* p){ reap(); Thread* t=(Thread*)p; _mm_setcsr(0xffc0); EE* c=&t->ctx; ee_lookup(c,t->entry,0)(c,t->entry);
   t->st=T_DORMANT; g_dead.push_back(t->fiber); t->fiber=nullptr; if(t->del){ t->st=T_FREE; } g_tid=-1; schedule(); fatal("dead thread resumed"); }
-static void start(Thread* t,u32 arg){ t->arg=arg; t->pri=t->ipri; t->wake=0; EE* c=&t->ctx; s32 cy=c->cyc; memset(c,0,sizeof *c); c->cyc=cy; c->fcr31=0x01000001; U64(4)=(s64)(s32)arg; U64(28)=(s64)(s32)t->gp; U64(29)=(s64)(s32)((t->stack+t->size-0x20)&~15u);   // the kernel pops its 0x2a0-byte save frame before the thread runs
+static void start(Thread* t,u32 arg){ t->arg=arg; t->pri=t->ipri; t->wake=0; EE* c=&t->ctx; s32 cy=c->cyc; memset(c,0,sizeof *c); c->cyc=cy; c->fcr31=0x01000001; c->vf[0].f[3]=1.0f; U64(4)=(s64)(s32)arg; U64(28)=(s64)(s32)t->gp; U64(29)=(s64)(s32)((t->stack+t->size-0x20)&~15u);   // the kernel pops its 0x2a0-byte save frame before the thread runs
   t->fiber=CreateFiberEx(0x10000,0x100000,FIBER_FLAG_FLOAT_SWITCH,thread_main,t); if(!t->fiber) fatal("CreateFiber failed"); ready(t); }
 static void unwait(Thread* t){ if(t->st==T_SEMA){ auto& q=se[t->sema].wait; q.erase(std::remove(q.begin(),q.end(),t->id),q.end()); t->sema=-1; } if(t->st==T_READY) unready(t); }
 static void end_self(bool del){ Thread* t=th[g_tid]; g_dead.push_back(t->fiber); t->fiber=nullptr; t->st=del?T_FREE:T_DORMANT; g_tid=-1; schedule(); fatal("ended thread resumed"); }
@@ -183,6 +183,7 @@ void ee_syscall(EE* c,u32 pc){ ee_watch("syscall");
 void kernel_boot(u32 entry){
   for(auto& e:ev_time) e=INT64_MAX;
   ev_fn[EV_VBL_START]=on_vbl_start; ev_fn[EV_VBL_END]=on_vbl_end; ev_fn[EV_ALARM]=on_alarm;
+  for(EE* q:{&g_idlectx,&g_irq}){ q->vf[0].f[3]=1.0f; q->vr=0x3f800000; }   // VU0 constant register, shared by every context
   _mm_setcsr(0xffc0); g_idle=ConvertThreadToFiberEx(nullptr,FIBER_FLAG_FLOAT_SWITCH);
   g_cur=&g_idlectx; g_next=0; g_cur->cyc=0; ev_time[EV_VBL_START]=vbl_time(1); ev_time[EV_SPU]=64*6144;
   Thread* t=th[1]=(Thread*)_aligned_malloc(sizeof(Thread),16); new(t) Thread; t->id=1; t->entry=entry; t->ipri=0; t->stack=0x1f00000; t->size=0x8000; t->gp=0;

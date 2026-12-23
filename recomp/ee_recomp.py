@@ -59,6 +59,14 @@ labels, entries = {s: set() for s in S}, {s: set() for s in S}
 for a in refs:
     if a not in starts:
         labels[owner(a)].add(a); entries[owner(a)].add(a)
+# Any code that follows a function's end may be a function reached only through a computed pointer, so it is always enterable.
+for i, n in enumerate(M):
+    if (n == 'jr' and (W[i] >> 21 & 31) == 31) or n in ('j', 'eret'):
+        k = i + 2
+        while k < N and W[k] == 0: k += 1
+        a = B + k * 4
+        if k < N and a % 8 == 0 and a not in starts:
+            labels[owner(a)].add(a); entries[owner(a)].add(a)
 for i, n in enumerate(M):
     if n in BR or n in BRL or n == 'j':
         t, a = btarget(i), B + i * 4
