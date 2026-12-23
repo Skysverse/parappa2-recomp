@@ -23,8 +23,9 @@ u16 bot_auto(); u16 bot_buttons(){ static const int off=getenv("PR2_BOT_OFFSET")
 // Driven only by the game's own debug messages. Quits a little after the save is complete.
 
 void bot_event(const std::string& m){ if(m.find("time job change!!!")!=m.npos){ scene_at=0; menu_at=0; song_at=g_field; } else if(m.find("P3STR INIT REQ OUT")!=m.npos) scene_at=g_field;   // only scenes open a movie stream, just after the change
-  else if(m.find("end end end")!=m.npos){ end_at=g_field; songs++; song_at=0; if(g_field>=auto_from) logmsg("[auto] song %d ended in field %llu\n",songs,g_field); } else if(m.find("intg exit")!=m.npos){ load_at=g_field; if(end_at&&!scene_at&&g_field>=auto_from) menu_at=g_field; } }
+  else if(m.find("end end end")!=m.npos){ end_at=g_field; songs++; song_at=0; if(g_field>=auto_from) logmsg("[auto] song %d ended in field %llu\n",songs,g_field); } else if(m.find("intg exit")!=m.npos){ load_at=g_field; if(end_at&&g_field>=auto_from){ scene_at=0; menu_at=g_field; } } }
 void bot_saved(){ if(menu_at&&!saved_at){ saved_at=g_field; logmsg("[auto] saved in field %llu\n",g_field); } }
 u16 bot_auto(){ if(g_field<auto_from) return 0; auto at=[](u64 t,u64 d){ return g_field>=t+d&&g_field<t+d+4; }; if(saved_at&&g_field>saved_at+240) quit(0);
-  if(scene_at&&g_field>scene_at+50&&(g_field-scene_at)%130<4) return 1u<<B_START;
+  static const bool watch=getenv("PR2_WATCH_END")!=nullptr;   // let the scenes after the last song play out
+  if(scene_at&&!(watch&&end_at&&songs>=1)&&g_field>scene_at+50&&(g_field-scene_at)%130<4) return 1u<<B_START;
   if(menu_at&&!saved_at){ u64 t=menu_at+260; if(at(t,0)||at(t,200)||at(t,600)||at(t,760)) return 1u<<B_CROSS; for(int i=0;i<8;i++) if(at(t,340+(u64)i*16)) return 1u<<B_RIGHT; } return 0; }
