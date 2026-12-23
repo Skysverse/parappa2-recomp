@@ -17,3 +17,5 @@ __pycache__/
 /build-release/
 /build-pgo/
 /build-gfx/
+# Your own program icon
+/icon.ico

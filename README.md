@@ -20,6 +20,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Iso "C:\path\to\PaRappa th
 ```
 
 The result is `dist\parappa2.exe`. The image is only ever read. If exactly one `.iso` is in this folder you can leave out `-Iso`.
+For your own program icon, put an `icon.ico` in this folder before building.
 
 ## Play
 Start `parappa2.exe`. The first time it asks for your disc image and remembers it in `config.ini` next to the program.
