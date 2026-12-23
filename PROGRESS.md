@@ -69,6 +69,9 @@ The game's own recompiled code parses these, so the port does not need separate 
 
 ## Test tools
 - `tools/run1.sh FIELDS SHOT_EVERY FIRST_SHOT`: build, run headless, contact sheet in captures/a. Skips drawing before the first shot.
+- `tools/seg.sh NAME SCRIPT FROM TO STEP`: scripted segment (tests/*.txt). PR2_BOT=1 plays the songs, SAVE=name starts from captures/fix/name.
+- `tools/cmp.sh FIRST LAST STEP`: proves the fast rasteriser matches the scalar reference byte for byte.
+- `tools/rt.sh SECONDS SKIP FF_FIELD`: real-time window run with frame timing.
 - `tools/par.sh FIELD DBG...`: one frame under different debug switches, in parallel.
 - Environment: PR2_WATCH, PR2_GSDUMP, PR2_PIX, PR2_OWN, PR2_VUDUMP, PR2_VIFSTAT, PR2_PCM. `tools/sym.py LOG` resolves crash addresses.
 
