@@ -55,19 +55,30 @@ The game's own recompiled code parses these, so the port does not need separate 
 ## Done (each item observed in a run)
 - Recompilers: `recomp/ee_recomp.py` (EE, 2,028 functions, multi-entry), `recomp/iop_recomp.py` (7 sound modules), `recomp/vu_recomp.py` (VU1).
 - Runtime: `ee_core.cpp` kernel and event clock, `hw.cpp` DMA/VIF/GIF, `vu1.cpp`, `gs.cpp` rasteriser (AVX2, scanline-band threads),
-  `sif.cpp` RPC, disc, pads, cards, files, `iop.cpp` IOP kernel, `spu2.cpp`, `ipu.cpp`, `main_win.cpp` + `audio.cpp` + `settings.cpp` front end.
-- Stages 1-8, bonus rounds, ending and credits play through with the test player; saving and loading work; VS Computer plays.
-- Real time on the i3-1115G4: stage 8 concert median 5.1 ms, max 9.0 ms per frame, no late frames or dropouts. The opening cinema is the
-  heaviest scene: p99 16.2 ms.
+  `sif.cpp` RPC, disc, pads, cards, files, `iop.cpp` IOP kernel, `spu2.cpp`, `ipu.cpp` MPEG-2, `main_win.cpp` + `audio.cpp` + `settings.cpp`.
+- Stages 1-8, bonus rounds, ending and credits play through with the test player at the corrected song speed; system save, load, replay
+  save, load and playback; VS Computer; VS Player 2; options; pause, retry, quit to map; Cool rank to the end of stage 1 (rank set by PR2_RANK).
+- MPEG trailer (title left alone for 8 loops, about half an hour): plays, can be skipped, sound identical to the disc's track.
+- Window, fullscreen, minimise, controls dialog and a rebound key checked in the real window.
 
-## Next
-- Attract-loop MPEG trailer (first use of the IPU decoder), VS Player 2, replay files, options and ranking screens, Cool (freestyle) mode.
-- Check the controls dialog, fullscreen, second gamepad and unplugging by hand.
+## Not verified
+- By ear: nobody has listened to it. Music blocks are compared with the disc; effects and rap voices are only known to be present.
+- Against a PS2 or emulator: none was available on the development PC.
+- Real gamepads (including vibration and player 2), other PCs, other refresh rates (only a 120 Hz display was available).
+- The Cool rank was reached by setting the rank, not by scoring: the test player's best improvisation got 63 % of the target.
+
+## Checking a change
+- `tools/same.sh` and `tools/cmp.sh` compare pictures byte for byte (earlier build / plain reference path, `PR2_REF=1`).
+- `tools/suite.sh` plays every stage; `tools/rtall.sh SECONDS STAGE...` times them in real time, cutscenes included. Keep the PC idle for that.
+- `tools/profile.sh` records `tools/parappa2.profdata` again after large runtime changes (about 10 minutes).
+- `PR2_POKE=380018:1` brings the MPEG trailer up on the first title loop.
 
 ## Lessons that cost time
 - VU: `waitq` stalls the upper half too; XGKICK transfers start after the next instruction; vf0 must be (0,0,0,1) in every context.
 - Texture columns with odd index swap pixels with `x ^ 4`.
 - RPC calls without a callback are completed by clearing the caller's packet, not by a command.
+- Time cutscenes too, unskipped: their depth blur reads the frame buffer back 6-9 times per field and once ran at 47 fps.
+- IPU: the game rewinds its input by the FIFO level, so never hold more than 10 quadwords; a restarted DMA chain continues from the tag in CHCR.
 - SPU2 AutoDMA: when the driver restarts a transfer, a buffer half that is already filled must not be fetched again (songs ran 4.5 % fast).
 - VU1 runs in parallel: programs and every XGKICK must take their real time or packets from the other GIF paths arrive in the wrong order.
 - A depth buffer cleared as a colour buffer has a different block order: raster threads need a barrier there.
