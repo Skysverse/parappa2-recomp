@@ -11,3 +11,5 @@
 __pycache__/
 /config.ini
 /build-lto/
+/dist/
+/build-release/
