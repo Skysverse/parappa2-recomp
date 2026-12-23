@@ -66,8 +66,9 @@ static FILE* pcm; static void on_spu(s64 t){ s16 b[128]; { Prof pf(P_SPU); spu2_
 static void stats(){ if(flog.empty()) return; FILE* f=fopen("frametimes.csv","w"); fprintf(f,"work_ms,interval_ms,audio_fill\n"); for(auto& l:flog) fprintf(f,"%.3f,%.3f,%d\n",l.work,l.gap,l.fill); fclose(f); }
 // Test aid: PR2_POKE=addr:value (hex) overwrites one word of game memory every field, to reach rare paths quickly. Never set in normal play.
 static void poke(){ static const char* e=getenv("PR2_POKE"); if(!e) return; char* q; u32 a=(u32)strtoul(e,&q,16)&0x1fffffc,v=*q==':'?(u32)strtoul(q+1,nullptr,16):0; static bool said=false; if(!said){ said=true; logmsg("TEST: forcing %08x = %x\n",a,v); } if(g_field>120) memcpy(eep(a),&v,4); }
+static void picture_ready(){ { std::lock_guard<std::mutex> g(pm); std::swap(pw,pn); if(pw<0){ pw=0; while(pw==pn||pw==pr_) pw++; } } SetEvent(pev); }   // may run on a drawing thread
 void host_vsync(){ poke(); static const int every=getenv("PR2_SHOT")?atoi(getenv("PR2_SHOT")):0; static const u64 from=getenv("PR2_SHOT_FROM")?strtoull(getenv("PR2_SHOT_FROM"),nullptr,10):0; gs_dump_flush(); gs_own_flush(); gs_vram_dump(); if(every&&g_field>=from&&g_field%every==0) shot(); if(g_field%60==0) VLOG(1,"field %llu\n%s",g_field,g_verbose>1?dump_threads().c_str():""); if(g_field%300==0) VLOG(1,"gs prims %llu pixels %llu uploads %llu\n",gs_stats.prims,gs_stats.pixels,gs_stats.uploads);
-  prof_field(); if(!headless){ gs_picture(pic[pw]); { std::lock_guard<std::mutex> g(pm); std::swap(pw,pn); if(pw<0){ pw=0; while(pw==pn||pw==pr_) pw++; } } SetEvent(pev); pace(); while(paused&&!quitting){ Sleep(10); next_t=0; work_t0=qnow(); } if(quitting) quit(0); } pad_vblank(); if(maxf&&g_field>=maxf) quit(0); }
+  prof_field(); if(!headless){ gs_picture_wait(); gs_picture_async(pic[pw],picture_ready); pace(); while(paused&&!quitting){ Sleep(10); next_t=0; work_t0=qnow(); } if(quitting) quit(0); } pad_vblank(); if(maxf&&g_field>=maxf) quit(0); }
 #ifdef PR2_PROFILE_GEN
 extern "C" int __llvm_profile_write_file(void);
 #endif
